@@ -15,6 +15,8 @@ const plat = s => s.toLowerCase().replaceAll("œ", "oe").replaceAll("æ", "ae").
 export const cle = s => plat(s).replace(/[^a-z0-9]+/g, " ").trim();
 /** « l’ombre, » → « ombre » */
 export const vedette = s => s.replaceAll("\u00ad", "").replace(/^\P{L}+|\P{L}+$/gu, "").replace(/^(?:(?:[ldjcstnmq]|qu|jusqu|lorsqu|puisqu|quoiqu|presqu|quelqu|entr)['’ʼ])+/i, "").replace(/^\P{L}+|\P{L}+$/gu, "");
+/** Un passage dont chaque mot se touche ; l'acte reçoit le mot tel qu'il est écrit. */
+export const mots = (s, acte) => { let h = "", i = 0; s = s.replaceAll("\u00ad", ""); for (const m of s.matchAll(/\p{L}[\p{L}\p{M}]*(?:['’ʼ-]\p{L}[\p{L}\p{M}]*)*/gu)) { h += e(s.slice(i, m.index)) + `<span class="mot" role="button" data-acte="${acte}" data-arg="${brut(m[0])}">${brut(m[0])}</span>`; i = m.index + m[0].length; } return h + e(s.slice(i)); };
 export const bref = (s, max = 280) => { if (s.length <= max) return s; const d = s.slice(0, max - 1), i = d.lastIndexOf(" "); return (i > max * 2 / 3 ? d.slice(0, i) : d.trimEnd()) + "…"; };
 export const phrase = s => { const l = s.trim().split("\n")[0], m = /[.!?](?=\s+\p{Lu})/u.exec(l); return bref(m ? l.slice(0, m.index + 1) : l); };
 

@@ -1,6 +1,6 @@
 // Vélin. Les livres et les index restent sur cet appareil. Le carnet seul part en sauvegarde.
 import { lire, poser, oter, cles } from "../commun/coffre.js";
-import { e, brut, P, leg, rep, cmd, agir, lig, lien, prefs, garderPrefs, ecrit, bref, cle, neuve, vedette } from "../commun/outils.js";
+import { e, brut, P, leg, rep, cmd, agir, lig, lien, prefs, garderPrefs, ecrit, bref, cle, neuve, vedette, mots } from "../commun/outils.js";
 import { defauts, ecran, lecteur, reglages } from "./velin-lecture.js";
 import { emploisDe, recherches } from "./velin-chercher.js";
 
@@ -178,8 +178,11 @@ function exporter(id) {
 }
 function choisir(p) {
   const l = lecture.livre;
-  selection = { ...p, livre: l, texte: p.texte.trim() };
-  ctx.feuille(P(bref(selection.texte, 150)) + agir("Consulter", "vConsulter") + agir("Surligner", "vSurligner") + agir("Noter", "vNoter") + agir("Chercher", "vRecherche") + agir("Copier", "vCopier"));
+  selection = { ...p, livre: l, texte: p.texte.trim() }; montrer();
+}
+function montrer() {
+  const phrase = /\s/.test(selection.texte);
+  ctx.feuille((phrase ? `<p class="v-phrase">${mots(bref(selection.texte, 600), "vMot")}</p>` + leg("Touchez un mot pour le consulter.") : P(selection.texte)) + (selection.texte.length > 60 ? "" : agir(phrase ? "Consulter l’expression entière" : "Consulter", "vConsulter")) + agir("Surligner", "vSurligner") + agir("Noter", "vNoter") + agir("Chercher", "vRecherche") + agir("Copier", "vCopier"));
 }
 function noter() {
   ctx.feuille(P(bref(selection.texte, 140)) + `<textarea id="v-note" aria-label="Note" rows="4">${brut(selection.note || "")}</textarea>`
@@ -247,9 +250,9 @@ const actes = {
     }
     changerOption();
   },
-  vChoix() { lecture.choisir(); }, vConsulter() {
+  vChoix() { lecture.choisir(); }, vPhrase: montrer, vMot(m) { const { livre } = selection; ctx.consulter(m, { auteur: livre.auteur, livre: livre.titre, retour: "vPhrase" }); }, vConsulter() {
     const { texte, livre } = selection;
-    ctx.consulter(/\s/.test(texte) ? texte : vedette(texte), { auteur: livre.auteur, livre: livre.titre });
+    const long = /\s/.test(texte); ctx.consulter(long ? texte : vedette(texte), { auteur: livre.auteur, livre: livre.titre, retour: long ? "vPhrase" : "" });
   },
   async vCopier(_, b) { await ctx.copier(selection.texte); b.textContent = "Copié"; setTimeout(() => { if (b.isConnected) ctx.fermerFeuille(); }, 500); },
   vNoter: noter, vSurligner() { garder(); }, vEnregistrer() { garder($("note").value.trim()); },

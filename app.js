@@ -1,5 +1,5 @@
 // La maison : un accueil et trois salles, un seul dépôt, un seul carnet. Une adresse interne s'écrit « salle/vue/argument ».
-import { e, brut, P, leg, rep, cmd, agir, vedette, prefs, garderPrefs, ecrit } from "./commun/outils.js";
+import { e, brut, P, leg, rep, cmd, agir, vedette, prefs, garderPrefs, ecrit, mots } from "./commun/outils.js";
 import { lire, poser, cles, reprendreAncien } from "./commun/coffre.js";
 import * as savant from "./commun/savant.js";
 import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
@@ -78,20 +78,24 @@ addEventListener("focusin", selectionSeule); addEventListener("focusout", () => 
 let choisi = "";
 function fermerFeuille(vite) { const f = document.getElementById("feuille"); if (!f) return; f.id = ""; f.classList.add("part"); vite ? f.remove() : setTimeout(() => f.remove(), 180); }
 function feuille(html) { fermerFeuille(true); const f = document.createElement("div"); f.id = "feuille"; f.innerHTML = `<div class="voile" data-acte="fermer"></div><section role="dialog" aria-modal="true">${html}</section>`; document.body.append(f); return f.lastChild; }
-async function consulter(texte, { auteur = "", livre = "" } = {}) {
+let contexte = {};
+async function consulter(texte, { auteur = "", livre = "", retour = "" } = {}) {
+  contexte = { auteur, livre, retour };
+  // « dit-il », « là-bas » : si le Littré n'a pas le mot entier, le verbe seul, puis le premier mot.
+  const entier = vedette(texte); if (entier.includes("-") && !/\s/.test(texte.trim()) && prete.littre) for (const m of [entier, entier.replace(/-(?:t-)?(?:je|tu|ils?|elles?|on|nous|vous|les?|la|lui|leur|moi|toi|y|en|ce|ci|là)$/i, ""), entier.split("-")[0]]) if (await littre.sens(m).catch(() => null)) { texte = m; break; }
   const long = /\s/.test(texte.trim()), mot = long ? texte.trim().slice(0, 80) : vedette(texte).slice(0, 80); if (!mot) return;
   getSelection()?.removeAllRanges(); document.getElementById("pilule").hidden = true; choisi = mot;
-  const f = feuille(`<h2>${e(mot)}</h2><p class="leg">&nbsp;</p><div></div>`), sur = p => Promise.resolve().then(p).catch(x => (console.warn(x), null));
+  const f = feuille(`<h2${long ? ' class="tour"' : ""}>${long ? mots(mot, "mot") : e(mot)}</h2><p class="leg">&nbsp;</p><div></div>`), sur = p => Promise.resolve().then(p).catch(x => (console.warn(x), null));
   const [a, origine, ancien, regle, emplois] = await Promise.all([long || !prete.littre ? null : sur(() => littre.sens(mot)), long || !prete.littre ? null : sur(() => littre.origine(mot)), long || !prete.littre ? null : sur(() => littre.en1680(mot)), prete.ieurre ? sur(() => ieurre.regle(mot)) : null, sur(() => velin.emplois(mot, { auteur, livre }))]);
   if (!f.isConnected) return;
   const L = [a && { nom: "Sens", ...a }, origine, ancien, regle, emplois].filter(x => x?.texte);
-  f.children[0].textContent = a?.titre ?? mot; f.children[1].textContent = [a?.nature, a?.pron?.split(";")[0].trim()].filter(Boolean).join(" · ");
+  if (!long) f.children[0].textContent = a?.titre ?? mot; f.children[1].textContent = [a?.nature, a?.pron?.split(";")[0].trim()].filter(Boolean).join(" · ");
   f.children[1].hidden = !f.children[1].textContent;
   // Chaque ligne dit de quel ouvrage elle vient (à gauche) et dans quelle salle elle mène (à droite), à la couleur de cette salle.
   const vers = l => { const s = salles[l.chemin.split("/")[0]]; return { nom: s.nom, teinte: prefs.blanc ? s.accentClair : s.accent }; };
   f.children[2].innerHTML = L.map(l => l.propre && prete.ieurre ? { ...l, chemin: l.propre } : l).map(l => [l, vers(l)]).map(([l, s]) => `<a class="lig" style="--accent:${s.teinte}" href="#${brut(encodeURI(l.chemin))}"><span class="rep">${e(l.nom)}${l.source && l.source !== s.nom ? `<i>${e(l.source)}</i>` : ""}<b>${e(s.nom)}  ›</b></span><span class="deux">${e(l.texte)}</span></a>`).join("") || leg("Aucune entrée.");
   const retenu = !long && a && await sur(() => littre.estRetenu(a.id));
-  if (long || a) f.insertAdjacentHTML("beforeend", retenu ? leg("Retenu") : cmd("Retenir", "retenir", JSON.stringify({ id: a?.id, tour: long ? mot : "", source: [livre, auteur].filter(Boolean).join(" · ") })));
+  const bas = (long || a ? retenu ? leg("Retenu") : cmd("Retenir", "retenir", JSON.stringify({ id: a?.id, tour: long ? mot : "", source: [livre, auteur].filter(Boolean).join(" · ") })) : "") + (retour ? cmd("Revenir à la phrase", retour) : ""); if (bas) f.insertAdjacentHTML("beforeend", `<div class="rang">${bas}</div>`);
 }
 // Une sélection fait paraître une pastille ; le menu d'iOS garde sa place au-dessus.
 document.addEventListener("selectionchange", () => { const s = getSelection(), t = s?.toString().trim() ?? "", p = document.getElementById("pilule"), n = s?.anchorNode; const oui = t && t.length <= 80 && !t.includes("\n") && page.contains(n);
@@ -187,7 +191,7 @@ const actes = {
   couleurs() { prefs.blanc = !prefs.blanc; garderPrefs(); apparence(); rendre(true); }, corps(n) { prefs.corps = Math.min(36, Math.max(17, prefs.corps + +n)); garderPrefs(); apparence(); },
   async licence(f) { licence = licence ? "" : await (await fetch(f)).text(); rendre(true); }, fermer: () => fermerFeuille(),
   estampe() { const d = document.createElement("div"); d.className = "estampe"; d.innerHTML = `<div class="embleme"></div><div>${mentionHtml}</div>`; d.onclick = () => d.remove(); document.body.append(d); },
-  consulter: t => consulter(t || choisi),
+  consulter: t => consulter(t || choisi), mot: m => consulter(m, contexte),
   async retenir(a, b) { const { id, tour, source } = JSON.parse(a); await (tour ? ieurre.retenir(tour, source) : littre.retenir(id, source)); b.outerHTML = leg("Retenu"); },
   phrase: () => demanderPhrase(),
   desceller() { const a = document.getElementById("avis"); return desceller(document.getElementById("phrase").value, t => { a.textContent = t; }); },

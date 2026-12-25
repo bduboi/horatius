@@ -87,3 +87,4 @@ table{border-spacing:0;font-size:calc(var(--c) - 3px)}td{padding:5px 16px 5px 0;
 [hidden]{display:none!important}
 mark.choisi{background:none;color:var(--accent)}
 #feuille .lig .rep{display:flex;align-items:baseline;gap:10px}#feuille .rep :is(i,b){font-style:normal;font-weight:400;letter-spacing:0;text-transform:none;font-size:15px}#feuille .rep i{color:var(--gris)}#feuille .rep b{margin-left:auto;white-space:nowrap}
+.mot{cursor:pointer;text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,var(--gris) 60%,transparent);text-decoration-thickness:1px;text-underline-offset:.25em;padding:.18em 0}.mot:active{color:var(--accent);text-decoration-color:var(--accent)}h2.tour{font-size:23px;line-height:1.5}

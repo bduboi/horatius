@@ -71,7 +71,18 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     if (!texte.trim() || !s.rangeCount) { $("choix").hidden = true; return; }
     const r = s.getRangeAt(0);
     selection = { chapitre: c.i, debut: c.indice(r.startContainer, r.startOffset), fin: c.indice(r.endContainer, r.endOffset), texte };
-    $("choix").hidden = false;
+    $("choix").hidden = false; situer(c, r);
+  }
+  /** « Sélection » se pose contre les mots choisis : au-dessus sur Android, où rien d'autre ne paraît ; au-dessous ailleurs, le menu d'iOS prenant le dessus. */
+  function situer(c, r) {
+    const b = $("choix"), f = fenetre.getBoundingClientRect(), k = c.cadre.getBoundingClientRect(), l = b.offsetParent.getBoundingClientRect(), h = b.offsetHeight, w = b.offsetWidth;
+    const vus = [...r.getClientRects()].map(x => ({ g: x.left + k.left, d: x.right + k.left, h: x.top + k.top, b: x.bottom + k.top })).filter(x => x.d > f.left + 1 && x.g < f.right - 1 && x.b > f.top && x.h < f.bottom && x.d > x.g);
+    if (!vus.length) { b.style.left = b.style.top = ""; return; }
+    const haut = Math.min(...vus.map(x => x.h)), bas = Math.max(...vus.map(x => x.b)), premiere = vus.filter(x => x.h < haut + 8), derniere = vus.filter(x => x.b > bas - 8);
+    const mini = l.top + 12, maxi = ($("outils").hidden ? l.bottom - 12 : $("outils").getBoundingClientRect().top - 8) - h, dessus = haut - h - 14, dessous = bas + 40;      // 40 : les poignées
+    const enHaut = globalThis.Telephone ? dessus >= mini : dessous > maxi && dessus >= mini, y = enHaut ? dessus : dessous <= maxi ? dessous : dessus >= mini ? dessus : (l.top + l.bottom - h) / 2;
+    const n = enHaut ? premiere : derniere, x = (Math.min(...n.map(x => x.g)) + Math.max(...n.map(x => x.d))) / 2;
+    b.style.top = Math.min(maxi, Math.max(mini, y)) - l.top + "px"; b.style.left = Math.min(l.right - w / 2 - 12, Math.max(l.left + w / 2 + 12, x)) - l.left + "px";
   }
   function jeter(c) {
     clearTimeout(c.eclair);
@@ -267,6 +278,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     }, { passive: false });
     d.addEventListener("scroll", () => {
       if (!o.vertical || c !== courant) return;
+      if (!$("choix").hidden) selectionner(c);
       if (!scroll) scroll = setTimeout(() => { scroll = 0; if (courant) vertical(courant); }, 90);
     }, { passive: true });
     d.addEventListener("touchstart", x => {

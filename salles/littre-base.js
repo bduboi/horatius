@@ -90,7 +90,7 @@ const colonnes = "e.id,e.terme,e.cle,e.homonyme,e.nature,e.apercu,e.supplement";
 const entree = ([id, terme, cle, numero, nature, apercu, supplement]) =>
   ({ id, terme, cle, numero, nature, apercu, supplement, titre: numero ? terme + " · " + numero : terme });
 const marques = ids => ids.map(() => "?").join(",");
-const ordre = (g, s, t) => (g === 2 ? 4 : 0) + (graphie(s) === t ? 0 : 2) + g;
+const ordre = (g, s, t) => (graphie(s) === t ? 0 : 10) + g;      // l'accent décide d'abord : « parle » est Parler, non Parlé
 // « propre » : l'article sous le nom de son ouvrage, dans Ieurre ; à défaut d'Ieurre, « chemin » le montre dans le Littré.
 const ligne = (nom, texte, chemin, source, propre) => texte ? { nom, source, propre: propre && "ieurre/ouvrage/" + propre, texte: bref(texte), chemin: "littre/" + chemin } : null;
 const dater = (date, texte) => joindre(!texte.includes(String(date).split(" · ")[0]) && date, texte);
