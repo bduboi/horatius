@@ -15,6 +15,7 @@ export function declarations(s, base, ressource) {
       const blob = ressource(chemin); if (!blob) continue;
       v = 'url("' + blob + '")';
     } else if (/[()]/.test(v) || /(?:javascript|https?|data):/i.test(v)) continue;
+    if (k === "text-align" && /^justify$/i.test(v)) v = "var(--courant)";   // au lecteur d'en décider
     if (k === "display" && !/^(inline|block|inline-block|list-item|table.*|none)$/.test(v)) continue;
     liste.push(k + ":" + v);
   }
@@ -53,6 +54,9 @@ const police = (nom, fichier, style = "normal") => '@font-face{font-family:' + n
   ';src:url("' + new URL("../" + fichier + ".ttf", import.meta.url).href + '")}';
 const polices = police("Pleiade", "pleiade") + police("Pleiade", "italique", "italic") + police("Didot", "didot");
 // Le liseré transparent de chaque page garde pour elle le jambage d'un « p » italique, qui déborderait sinon sur la page d'avant. (Une gouttière entre colonnes serait mal mesurée par Chrome aux densités fractionnaires.)
+// Justifier : tout le texte courant hérite du corps ; le livre garde ses centrés et ses vers. Safari (iPhone) coupe après trois lettres, avant quatre, deux lignes de suite au plus (mesuré sur iPhone 13 et 15, essai/ios/justification.js) : plus sévère, il laisse des lignes trouées. « text-wrap: pretty » y supprime toute coupe : à ne pas mettre.
+const coupes = "hyphens:auto;-webkit-hyphens:auto;-webkit-hyphenate-limit-before:3;-webkit-hyphenate-limit-after:4;-webkit-hyphenate-limit-lines:2;word-spacing:-.03em";
+const coupesChrome = "@supports (hyphenate-limit-chars:9 5 4) and (not (-webkit-hyphenate-limit-before:3)){body{hyphenate-limit-chars:9 5 4;word-spacing:-.05em}}";
 function miseEnPage(o) {
   const famille = ["Pleiade", "Didot"][o.police], fond = o.blanc ? "white" : "black";
   return polices + `
@@ -66,7 +70,11 @@ body{line-height:${o.interligne / 100}!important}
 body>*{border-inline:4px solid transparent!important}
 p{margin-block:0!important;orphans:2;widows:2;text-indent:1.15em}
 p,li,blockquote{font-size:1em!important}
-p:not([class*="vers"]):not([class*="poem"]):not([class*="poes"]){text-align:${o.justifie ? "justify" : "start"};hyphens:${o.justifie ? "auto" : "manual"};-webkit-hyphens:${o.justifie ? "auto;hyphenate-limit-chars:9 5 4;-webkit-hyphenate-limit-before:5;-webkit-hyphenate-limit-after:4;word-spacing:-.05em" : "manual"}}
+html{--courant:${o.justifie ? "justify" : "start"}}
+body{text-align:var(--courant);${o.justifie ? coupes : "hyphens:manual;-webkit-hyphens:manual"}}
+${o.justifie ? coupesChrome : ""}
+:where(h1,h2,h3,h4,h5,h6,figcaption){hyphens:manual;-webkit-hyphens:manual;word-spacing:0}
+:where([class*="vers"],[class*="poem"],[class*="poes"],[class*="strophe"]){text-align:start;hyphens:manual;-webkit-hyphens:manual;word-spacing:0}
 h1,h2,h3,h4{break-after:avoid;hyphens:none}
 h1+p,h2+p,h3+p,figure p,td p,li p{ text-indent:0 }
 pre,code,table,td p,th p,pre p{white-space:pre-wrap;text-align:start!important;hyphens:none!important}
@@ -170,7 +178,13 @@ export async function composer(cadre, zip, base, page, langue, options, urls) {
     const h = new fenetre.Highlight(...passages.map(p => plage(p.debut, p.fin)));
     fenetre.CSS.highlights.set(nom, h);
   }
-  function regler(o) { regles.textContent = miseEnPage(o); void corps.offsetWidth; }
+  const titres = [...corps.querySelectorAll("h1,h2,h3,h4,h5,h6,figcaption")];
+  // Un titre garde le centrage du livre, même hérité ; il n'est jamais étiré.
+  function regler(o) {
+    regles.textContent = miseEnPage(o);
+    if (o.justifie) titres.filter(t => fenetre.getComputedStyle(t).textAlign === "justify").forEach(t => { t.style.textAlign = "start"; });
+    void corps.offsetWidth;
+  }
   regler(options);
   await Promise.all([doc.fonts.ready, ...Array.from(doc.images, image => image.decode().catch(() => {}))]);
   return { doc, fenetre, corps, liens, longueur, indice, trouverRect, debut, surligner, regler };
