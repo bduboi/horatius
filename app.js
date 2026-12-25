@@ -11,7 +11,7 @@ const telephone = globalThis.Telephone;      // l'application Android (outils/ho
 const seule = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, mobile = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const enItalique = m => /[\u2e80-\u9fff]/.test(m) ? e(m) : /^[A-Z ]+$/.test(m) ? `<span class="capitales">${e(m)}</span>` : m && `<em>${e(m)}</em>`, scelles = joints === "scelles";
 /** Sous le titre : « Édition … », en capitales si le nom l'est. */
-const enEdition = m => !m ? "" : /^[A-Z ]+$/.test(m) ? enItalique("EDITION " + m) : /[\u2e80-\u9fff]/.test(m) ? `<em>Édition</em> ${e(m)}` : enItalique("Édition " + m);
+const enEdition = (m, n = m.replace(/ prinxit$/, "")) => n !== m ? enEdition(n) : !m ? "" : /^[A-Z ]+$/.test(m) ? enItalique("EDITION " + m) : /[\u2e80-\u9fff]/.test(m) ? `<em>Édition</em> ${e(m)}` : enItalique("Édition " + m);
 let mentionHtml = enItalique(mention), edition = null, sansPhrase = false;
 /** L'édition ouverte par la phrase : son nom et ses deux gravures, gardés dans l'appareil. */
 function poserEdition() {
