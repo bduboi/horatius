@@ -109,7 +109,7 @@ const ctx = { libre, get mention() { return enEdition(edition?.mention ?? mentio
 const depot = () => `<label class="lig">Ajouter des ouvrages ou des livres<small>${e(bases.map(k => noms[k]).join(" · ") || "Ils restent dans l’appareil.")}</small><input type="file" multiple hidden data-depot></label><p class="leg" id="avis" role="status"></p>`;
 async function apropos(s) {
   return `<h1>${s.nom}</h1>` + rep("Lecture") + agir(prefs.blanc ? "Blanc sur noir" : "Noir sur blanc", "couleurs") + rep("Taille du texte", "esp") + P("Après que la pluie a cessé, nous sommes sortis.")
-    + `<div class="rang">${cmd("Réduire", "corps", -1) + cmd("Agrandir", "corps", 1)}</div>` + (await s.reglages?.() ?? "") + (scelles ? rep("Édition", "esp") + agir("Entrer une phrase", "phrase") : "") + rep("Ouvrages", "esp") + depot() + rep("Sauvegarde", "esp")
+    + `<div class="rang">${cmd("Réduire", "corps", -1) + cmd("Agrandir", "corps", 1)}</div>` + (await s.reglages?.() ?? "") + (scelles ? rep("Édition", "esp") + agir("Entrer une phrase", "phrase") + (edition?.livres ? agir("Choisir les livres de Vélin", "offreLivres") : "") : "") + rep("Ouvrages", "esp") + depot() + rep("Sauvegarde", "esp")
     + leg("Carnets, passages et places de lecture, dans un fichier à garder ailleurs. Les livres n’y sont pas.") + agir("Enregistrer une sauvegarde", "sauver") + `<label class="lig">Reprendre une sauvegarde<input type="file" hidden data-reprise></label>` + rep("Sources", "esp")
     + [...(s.sources?.() ?? []), "Émile Littré, Dictionnaire de la langue française, 1873–1877."].map(x => P(x, "moins")).join("")
     + rep("Licences", "esp") + leg("XMLittré, François Gannaz, littre.org. Extraction, classement et index sous CC BY-SA 3.0 · creativecommons.org/licenses/by-sa/3.0/") + leg("Formes de Morphalou 3, ATILF-CNRS, LGPL-LR.")
@@ -156,9 +156,28 @@ async function desceller(phrase, dire) {
   catch (x) { console.warn(x); return dire("Le réseau s’est interrompu. Réessayez."); }
   poserEdition(); return demarrer();
 }
+/** Ce que l'édition offre : les ouvrages (.db), que Littré et Ieurre demandent, et les livres de Vélin, au choix. Chaque livre est connu ici par son empreinte. */
+let offre = null;
+async function lireOffre() {
+  if (!edition?.livres) return null; const k = await cleDe(octets(edition.livres.k)), l = await prendreScelle(k, edition.livres.f).then(enJson, () => null); if (!l) return offre;
+  const la = await cles("livres"); return offre = l.map(x => ({ ...x, livre: x.nom.endsWith(".epub"), id: la.find(i => i.startsWith(x.h)) }));
+}
+const choisis = () => localStorage.choisis && JSON.parse(localStorage.choisis), garderChoix = l => { localStorage.choisis = JSON.stringify(l); }, enMo = n => (n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: n < 10485760 ? 1 : 0 }) + " Mo";
+/** La page où l'on choisit ses livres : à l'installation, puis par « Aa ». */
+function proposer(premier) {
+  racine.classList.add("installer"); const l = offre.filter(x => x.livre), o = offre.filter(x => !x.livre);
+  page.innerHTML = `<h1 class="esp">Vos livres</h1>` + P("Choisissez ceux de Vélin à garder dans cet appareil.") + leg((premier ? `Le Littré et la grammaire viennent toujours, environ ${enMo(125829120 + o.reduce((s, x) => s + (x.t ?? 0), 0))}. ` : "Retirer un livre garde vos passages et votre place. ") + "Vous pourrez changer d’avis dans « Aa ».")
+    + `<div class="rang">${cmd("Tout", "cocherLivres", "1") + cmd("Aucun", "cocherLivres")}</div><div class="offre">` + l.map(x => `<label class="lig"><input type="checkbox" value="${brut(x.nom)}"${premier || x.id ? " checked" : ""}><span>${e(x.titre ?? x.nom)}<small>${e([x.auteur, enMo(x.t ?? 0)].filter(Boolean).join(" · "))}</small></span></label>`).join("") + `</div><div class="pied"><p class="leg" id="avis" role="status"></p><div class="rang">${cmd(premier ? "Ranger mes livres" : "Appliquer", "choisirLivres", premier ? "1" : "") + (premier ? "" : cmd("Annuler", "laisserLivres"))}</div></div>`;
+  compterLivres(); scrollTo(0, 0);
+}
+const coches = () => [...page.querySelectorAll(".offre input:checked")].map(x => x.value);
+function compterLivres() {
+  const c = coches(), l = offre.filter(x => x.livre), n = l.filter(x => c.includes(x.nom)), venir = n.filter(x => !x.id), partir = l.filter(x => x.id && !c.includes(x.nom)), s = n => n > 1 ? "s" : "";
+  document.getElementById("avis").textContent = [`${n.length} livre${s(n.length)} · ${enMo(n.reduce((t, x) => t + (x.t ?? 0), 0))}`, venir.length && l.some(x => x.id) && `${venir.length} à télécharger`, partir.length && `${partir.length} à retirer`].filter(Boolean).join(" · ");
+}
 async function rangerScelles() {
-  if (!edition?.livres) return; const pris = JSON.parse(localStorage.joints ?? "{}"), k = await cleDe(octets(edition.livres.k)), liste = await prendreScelle(k, edition.livres.f).then(enJson, () => null); if (!liste) return;
-  const venus = liste.filter(l => pris[l.nom] !== l.h), par = Object.fromEntries(liste.map(l => [l.nom, l]));
+  if (!await lireOffre()) return; const pris = JSON.parse(localStorage.joints ?? "{}"), par = Object.fromEntries(offre.map(l => [l.nom, l]));
+  const venus = offre.filter(l => pris[l.nom] !== l.h && !l.id && (!l.livre || !choisis() || choisis().includes(l.nom)));
   if (venus.length) await rangerVenus(venus.map(l => l.nom), "", n => { pris[n] = par[n].h; localStorage.joints = JSON.stringify(pris); }, async n => prendreScelle(await cleDe(octets(par[n].k)), par[n].f));
 }
 /** L'écran reste allumé pendant qu'on range : éteint, l'iPhone suspendrait tout. */
@@ -194,6 +213,14 @@ const actes = {
   consulter: t => consulter(t || choisi), mot: m => consulter(m, contexte),
   async retenir(a, b) { const { id, tour, source } = JSON.parse(a); await (tour ? ieurre.retenir(tour, source) : littre.retenir(id, source)); b.outerHTML = leg("Retenu"); },
   phrase: () => demanderPhrase(),
+  async offreLivres(_, b) { if (await lireOffre()) proposer(false); else b.insertAdjacentHTML("afterend", leg("La liste est hors de portée. Vérifiez le réseau.")); },
+  cocherLivres(oui) { for (const x of page.querySelectorAll(".offre input")) x.checked = !!oui; compterLivres(); },
+  laisserLivres() { racine.classList.remove("installer"); return afficher(); },
+  async choisirLivres(premier, b) {
+    const c = coches(); b.disabled = true; garderChoix(c); if (premier) return demarrer();
+    const pris = JSON.parse(localStorage.joints ?? "{}"); for (const x of offre.filter(x => x.livre)) { if (x.id && !c.includes(x.nom)) { await velin.retirer(x.id); pris[x.nom] = x.h; } else if (!x.id && c.includes(x.nom)) delete pris[x.nom]; }
+    localStorage.joints = JSON.stringify(pris); racine.classList.remove("installer"); await ouvrirSalles(); await rangerScelles().catch(console.warn); await ouvrirSalles(); await afficher();
+  },
   desceller() { const a = document.getElementById("avis"); return desceller(document.getElementById("phrase").value, t => { a.textContent = t; }); },
   plusTard() { sansPhrase = true; return demarrer(); },
   async sauver() { const o = {}; for (const k of await cles("carnet")) o[k] = await lire("carnet", k); ctx.partager("", [new File([JSON.stringify({ lelexique: 1, le: new Date().toISOString(), carnet: o })], `lexique-${new Date().toISOString().slice(0, 10)}.json`, { type: "application/json" })]); },
@@ -204,6 +231,7 @@ document.addEventListener("click", x => { const b = x.target.closest("[data-acte
 document.addEventListener("input", x => salles[route().salle].saisie?.(x.target));
 document.addEventListener("keydown", x => { if (x.key === "Escape") fermerFeuille(); if (x.key === "Enter" && x.target.matches("input[type=text]")) { salles[route().salle].valider?.(x.target); x.target.blur(); } });
 document.addEventListener("change", async x => {
+  if (x.target.matches(".offre input")) return compterLivres();
   if (x.target.matches("[data-depot]")) return deposer([...x.target.files]);
   if (!x.target.matches("[data-reprise]")) return;
   const avis = document.getElementById("avis");
@@ -224,6 +252,7 @@ async function demarrer() {
     }
     if (scelles && !edition) { edition = await lire("ouvrages", "edition") ?? null; poserEdition(); }
     if (scelles && !edition && !sansPhrase) return demanderPhrase();
+    if (seule && edition?.livres && !choisis() && await lireOffre()) { if (offre.some(x => x.livre && !x.id)) return proposer(true); garderChoix(offre.filter(x => x.livre).map(x => x.nom)); }
     racine.classList.remove("installer");
     // Une panne d'accès n'est pas une absence : ne reprendre le dictionnaire que si le rangement répond qu'il ne l'a pas.
     let la; try { la = await savant.presentes(); } catch (x) { console.warn(x); page.innerHTML = `<h1 class="esp">Horatius</h1>` + P(x.message) + leg("Rien n’est perdu. Fermez l’autre fenêtre, puis réessayez.") + cmd("Réessayer", "recharger"); return; }

@@ -97,6 +97,8 @@ export async function ajouter(fichier) {
   await poser("livres", id, { ...livre, id, fichier, ajout: Date.now() });
   return livre.titre;
 }
+/** Retire un livre et son index ; les passages et la place de lecture restent au carnet. */
+export async function retirer(id) { await demander("retirer", { id }); await oter("livres", id); etats.delete(id); }
 function couverture(l) {
   if (!l.couverture) return `<span class="v-sans" aria-hidden="true">${e(bref(l.titre, 42))}</span>`;
   if (!couvertures.has(l.id)) couvertures.set(l.id, URL.createObjectURL(l.couverture));
@@ -232,8 +234,7 @@ const actes = {
     if (id !== suppression) return;
     b.disabled = true;
     try {
-      await demander("retirer", { id }); await oter("livres", id); etats.delete(id);
-      await ouvrir(ctx); ctx.aller("velin/livres");
+      await retirer(id); await ouvrir(ctx); ctx.aller("velin/livres");
     } catch (x) { b.disabled = false; probleme(x); }
   },
   vTable() { lecture.table(); }, vChapitre(i) { lecture.chapitre(i); }, vRevenir() { lecture.revenir(); },
@@ -281,7 +282,7 @@ const salle = {
     const l = livres.filter(l => l.etat.date && !l.etat.lu).sort((a, b) => b.etat.date - a.etat.date)[0];
     return l ? "En cours : " + l.titre : livres.length ? livres.length + (livres.length > 1 ? " livres" : " livre") : "";
   },
-  ouvrir, ajouter, emplois, place, actes, apres,
+  ouvrir, ajouter, retirer, emplois, place, actes, apres,
   entrer() { suppression = null; options.blanc = prefs.blanc; },
   vues: { livres: bibliotheque, details, passages, lire: ouvrirLivre, chercher: arg => livres.length ? recherche.vue(arg) : depot() },
   saisie(b) {
