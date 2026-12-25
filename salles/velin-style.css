@@ -66,6 +66,8 @@ html[data-salle=velin][data-vue=lire]:has(#v-lecture){overflow:hidden}
 #v-avance{display:block;width:100%}
 #v-chapitre,#v-pourcent{font-size:16px;color:var(--gris);white-space:nowrap}
 #v-chapitre{text-overflow:ellipsis;overflow:hidden}
+#v-sortir{position:absolute;z-index:1;left:env(safe-area-inset-left);bottom:env(safe-area-inset-bottom);height:44px;padding:12px 22px 0;color:var(--gris);font-size:16px}
+.v-commandes #v-sortir{display:none}
 #v-choix,#v-revenir{position:absolute;z-index:2;background:var(--fond);padding:0 16px;min-height:44px;color:var(--accent)}
 #v-choix{z-index:4;top:calc(100% - 100px - env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;border-block:.5px solid var(--trait);box-shadow:0 0 0 5px var(--fond)}
 #v-revenir{left:env(safe-area-inset-left);top:env(safe-area-inset-top)}
@@ -77,5 +79,5 @@ html[data-salle=velin][data-vue=lire]:has(#v-lecture){overflow:hidden}
 #v-lecture:has(#v-consultation) #v-pied{display:none}
 .v-commandes #v-consultation{bottom:calc(50px + env(safe-area-inset-bottom))}
 .v-commandes #v-lecture:has(#v-consultation) #v-outils{bottom:calc(94px + env(safe-area-inset-bottom))}
-html:not(.v-commandes) #v-lecture:not(:has(#v-consultation)) #v-revenir{top:auto;bottom:env(safe-area-inset-bottom);padding-top:12px;background:transparent;font-size:16px}
+html:not(.v-commandes) #v-lecture:not(:has(#v-consultation)) #v-revenir{top:auto;left:auto;right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);padding-top:12px;background:transparent;font-size:16px}
 .v-phrase{line-height:1.65;max-height:34vh;overflow:auto;hyphens:none}

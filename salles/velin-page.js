@@ -63,7 +63,7 @@ function miseEnPage(o) {
 html{height:100%;background:${fond};color:${o.blanc ? "#111" : "#f1efea"};-webkit-text-size-adjust:none;overflow-x:hidden;overflow-y:${o.vertical ? "auto" : "hidden"};overscroll-behavior:none;scrollbar-width:none;overflow-anchor:none}
 html::-webkit-scrollbar{display:none}
 html,body{padding:0!important;margin:0!important;width:100%!important;max-width:none!important;display:block!important;font-size:${o.taille}px!important}
-body{line-height:${o.interligne / 100}!important;overflow-wrap:break-word;touch-action:${o.vertical ? "pan-y" : "pan-y pinch-zoom"};font-variant-ligatures:common-ligatures discretionary-ligatures;
+body{line-height:${o.interligne / 100}!important;overflow-wrap:break-word;touch-action:${o.vertical ? "pan-y" : "pan-y"};font-variant-ligatures:common-ligatures discretionary-ligatures;
 ${o.vertical ? "height:auto!important" : "height:100%!important;column-width:100vw;column-gap:0;column-fill:auto;will-change:transform"}}
 body,body *{box-sizing:border-box;color:inherit!important;background-color:transparent!important;line-height:inherit;${famille ? "font-family:" + famille + ",serif!important" : ""}}
 body{line-height:${o.interligne / 100}!important}
@@ -80,7 +80,8 @@ h1+p,h2+p,h3+p,figure p,td p,li p{ text-indent:0 }
 pre,code,table,td p,th p,pre p{white-space:pre-wrap;text-align:start!important;hyphens:none!important}
 table{max-width:100%;table-layout:fixed;overflow-wrap:anywhere}
 blockquote,figure{margin-inline:1em}
-img{max-width:100%!important;max-height:98vh!important;object-fit:contain;break-inside:avoid;vertical-align:middle}
+img{max-width:100%!important;max-height:98vh!important;object-fit:contain;break-inside:avoid;vertical-align:middle;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+img:not([data-lien] img){pointer-events:none}
 a[data-lien]{color:${o.blanc ? "#7a5c2e" : "#c9b18a"}!important;cursor:pointer}
 ::highlight(passages){background:rgba(206,171,86,.38)}
 ::highlight(cible){background:rgba(206,171,86,.65)}
@@ -134,7 +135,7 @@ export async function composer(cadre, zip, base, page, langue, options, urls) {
     offsets.set(el, longueur);
     for (const [k, v] of Object.entries(n.attributs)) if (v) el.setAttribute(k, v);
     if (n.style) el.style.cssText = declarations(n.style, base, source);
-    if (n.image && source(n.image)) el.src = source(n.image);
+    if (n.image && source(n.image)) { el.src = source(n.image); el.draggable = false; }
     if (n.lien) { el.dataset.lien = ""; el.role = "link"; el.tabIndex = 0; liens.set(el, n); }
     if (parent) parent.append(el);
     for (const enfant of n.enfants) mettre(enfant, el);

@@ -237,7 +237,7 @@ const actes = {
       await retirer(id); await ouvrir(ctx); ctx.aller("velin/livres");
     } catch (x) { b.disabled = false; probleme(x); }
   },
-  vTable() { lecture.table(); }, vChapitre(i) { lecture.chapitre(i); }, vRevenir() { lecture.revenir(); },
+  vTable() { lecture.table(); }, vChapitre(i) { lecture.chapitre(i); }, vRevenir() { lecture.revenir(); }, vSortir() { ctx.aller("velin/livres"); },
   vPied() { options.pied = (options.pied + 1) % 4; poser("carnet", "velin-options", options); lecture.repere(); },
   vAa() { ctx.feuille(reglages(options)); },
   vPolice(n) { options.police = +n; changerOption(); },

@@ -18,6 +18,7 @@ export function ecran(livre, consultation, resultats, renvoi) {
     <div id="v-fenetre" aria-label="${brut(livre.titre)}"></div>
     <div id="v-etat" role="status">…</div>
     <button id="v-pied" data-acte="vPied" aria-label="Changer le repère de lecture"></button>
+    ${consultation ? "" : '<button id="v-sortir" data-acte="vSortir" aria-label="Revenir aux livres">‹  Livres</button>'}
     <button id="v-choix" data-acte="vChoix" hidden>Sélection</button>
     <div id="v-outils" hidden>
       <div class="v-ligne">${cmd("Sommaire", "vTable")}${cmd("Chercher", "vChercher")}${cmd("Aa", "vAa")}</div>
@@ -29,6 +30,7 @@ export function ecran(livre, consultation, resultats, renvoi) {
   </div>`;
 }
 
+const texte = x => typeof x === "string" ? x : x.enfants.map(texte).join("");
 const deplacer = x => "translate3d(" + x + "px,0,0)";
 const borne = (n, max) => Math.min(max, Math.max(0, n));
 const duree = n => "il reste " + Math.max(1, Math.ceil(n / 1650)) + " min";
@@ -36,6 +38,8 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   const $ = id => document.getElementById("v-" + id), fenetre = $("fenetre"), racine = document.documentElement;
   const temporaire = !!cible, cadres = new Map(), retours = [], ecoute = new AbortController();
   let zip, courant, ici = position(cible ?? etat.place, livre.chapitres.length), tour = 0, mort = false;
+  // Les couvertures restent dans la bibliothèque ; à la lecture, on les passe. Les numéros de chapitre, eux, ne changent pas : places et passages gardés en dépendent.
+  const passes = new Set(), voisin = (i, sens) => { do i += sens; while (passes.has(i)); return livre.chapitres[i] ? i : -1; };
   let geste, dessin, ignore = 0, roue = 0, somme = 0, scroll, selection, derniereTaille, revision = 0;
   const ecouter = (n, nom, f) => n.addEventListener(nom, f, { signal: ecoute.signal });
   function commandes(oui) {
@@ -79,7 +83,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     const vus = [...r.getClientRects()].map(x => ({ g: x.left + k.left, d: x.right + k.left, h: x.top + k.top, b: x.bottom + k.top })).filter(x => x.d > f.left + 1 && x.g < f.right - 1 && x.b > f.top && x.h < f.bottom && x.d > x.g);
     if (!vus.length) { b.style.left = b.style.top = ""; return; }
     const haut = Math.min(...vus.map(x => x.h)), bas = Math.max(...vus.map(x => x.b)), premiere = vus.filter(x => x.h < haut + 8), derniere = vus.filter(x => x.b > bas - 8);
-    const mini = l.top + 12, maxi = ($("outils").hidden ? l.bottom - 12 : $("outils").getBoundingClientRect().top - 8) - h, dessus = haut - h - 14, dessous = bas + 40;      // 40 : les poignées
+    const mini = l.top + 12, maxi = ($("outils").hidden ? l.bottom - 12 : $("outils").getBoundingClientRect().top - 8) - h, dessus = haut - h - 14, dessous = bas + (!globalThis.Telephone && matchMedia("(pointer:coarse)").matches ? 78 : 40);      // 40 : les poignées ; 78 : le menu d'iOS, qui se pose parfois dessous
     const enHaut = globalThis.Telephone ? dessus >= mini : dessous > maxi && dessus >= mini, y = enHaut ? dessus : dessous <= maxi ? dessous : dessus >= mini ? dessus : (l.top + l.bottom - h) / 2;
     const n = enHaut ? premiere : derniere, x = (Math.min(...n.map(x => x.g)) + Math.max(...n.map(x => x.d))) / 2;
     b.style.top = Math.min(maxi, Math.max(mini, y)) - l.top + "px"; b.style.left = Math.min(l.right - w / 2 - 12, Math.max(l.left + w / 2 + 12, x)) - l.left + "px";
@@ -110,8 +114,9 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   }
   function adjacent() {
     if (!courant || mort) return;
-    for (const c of cadres.values()) if (Math.abs(c.i - courant.i) > 1) jeter(c);
-    for (const i of [courant.i + 1, courant.i - 1]) if (livre.chapitres[i]) preparer(i).catch(() => {});
+    const proches = [voisin(courant.i, 1), voisin(courant.i, -1)];
+    for (const c of cadres.values()) if (c !== courant && !proches.includes(c.i)) jeter(c);
+    for (const i of proches) if (i >= 0) preparer(i).catch(() => {});
   }
   function placer(c, debut) {
     c.corps.getAnimations().forEach(a => a.cancel());
@@ -142,6 +147,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   }
   async function aller(p, sens = 0, dx = 0) {
     const t = ++tour;
+    if (passes.has(p.chapitre)) { const i = voisin(p.chapitre, 1); p = { chapitre: i < 0 ? voisin(p.chapitre, -1) : i, debut: 0 }; }
     try {
       const c = await preparer(p.chapitre);
       if (t !== tour || mort || !c) return;
@@ -187,7 +193,8 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     tour++; // un demi-tour annule aussi un changement de chapitre encore en attente
     commandes(false); c.fenetre.getSelection()?.removeAllRanges();
     if (sens && limite(c, sens)) {
-      if (livre.chapitres[c.i + sens]) return aller({ chapitre: c.i + sens, debut: sens > 0 ? 0 : Infinity }, sens, dx);
+      const i = voisin(c.i, sens);
+      if (i >= 0) return aller({ chapitre: i, debut: sens > 0 ? 0 : Infinity }, sens, dx);
       sens = 0;
     }
     if (o.vertical) {
@@ -211,7 +218,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     dessin = 0;
     if (!geste || !courant) return;
     const c = courant, dx = geste.dx, sens = dx < 0 ? 1 : -1;
-    const bord = limite(c, sens), autre = cadres.get(c.i + sens);
+    const bord = limite(c, sens), autre = cadres.get(voisin(c.i, sens));
     c.corps.style.transform = deplacer(-c.numero * c.largeur + (bord ? 0 : dx));
     c.cadre.style.transform = bord ? deplacer(autre?.corps ? dx : dx / 4) : "";
     for (const a of cadres.values()) if (a !== c) {
@@ -258,13 +265,16 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     });
     d.addEventListener("click", x => {
       x.preventDefault();
-      if (c !== courant || Date.now() < ignore || c.fenetre.getSelection()?.toString().trim()) return;
+      if (Date.now() >= ignore) toucher(x);
+    });
+    function toucher(x) {
+      if (c !== courant || c.fenetre.getSelection()?.toString().trim()) return;
       const a = x.target.closest("[data-lien]");
       if (a) return suivre(c.liens.get(a));
       const fraction = x.clientX / c.largeur;
       if (!$("outils").hidden || fraction >= .3 && fraction <= .7) commandes($("outils").hidden);
       else tourner(fraction > .7 ? 1 : -1);
-    });
+    }
     d.addEventListener("wheel", x => {
       const dy = Math.abs(x.deltaX) > Math.abs(x.deltaY) ? x.deltaX : x.deltaY;
       if (x.ctrlKey || !dy || o.vertical && !limite(c, Math.sign(dy))) return;
@@ -283,8 +293,8 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     }, { passive: true });
     d.addEventListener("touchstart", x => {
       const t = x.touches[0];
-      if (c !== courant || x.touches.length !== 1 || c.fenetre.getSelection()?.toString()) { geste = null; return; }
-      geste = { x: t.screenX, y: t.clientY, dx: 0, debut: Date.now(), haut: limite(c, -1), bas: limite(c, 1) };
+      if (c !== courant || x.touches.length !== 1 || c.fenetre.getSelection()?.toString()) { geste = null; if (x.touches.length > 1) ignore = Date.now() + 700; return; }
+      geste = { x: t.screenX, y: t.clientY, cx: t.clientX, dx: 0, debut: Date.now(), haut: limite(c, -1), bas: limite(c, 1) };
     }, { passive: true });
     d.addEventListener("touchmove", x => {
       if (!geste || o.vertical || x.touches.length !== 1 || c.fenetre.getSelection()?.toString()) return;
@@ -295,7 +305,9 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     }, { passive: false });
     function fin(x) {
       if (!geste) return;
-      const { dx, debut, y, haut, bas } = geste; geste = null;
+      const { dx, debut, y, cx, haut, bas } = geste, t = x.changedTouches[0]; geste = null;
+      // L'iPhone n'envoie pas toujours de clic : un toucher bref et immobile suffit.
+      if (x.type === "touchend" && !dx && Date.now() - debut < 400 && Math.hypot(t.clientX - cx, t.clientY - y) < 10) { ignore = Date.now() + 500; return toucher({ target: x.target, clientX: t.clientX }); }
       if (o.vertical) {
         const dy = y - x.changedTouches[0].clientY;
         if (x.type === "touchend" && (dy > 65 && bas || dy < -65 && haut)) tourner(Math.sign(dy));
@@ -350,6 +362,9 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     });
     try {
       zip = await archive(livre.fichier);
+      for (const [i, { chemin }] of livre.chapitres.entries()) if (!i || /cover|couv|titlepage/i.test(chemin.split("/").at(-1)))
+        if (!texte(chapitre(await zip.texte(chemin), chemin).arbre).trim()) passes.add(i);
+      if (passes.size === livre.chapitres.length) passes.clear();
       if (!mort) await aller(cible ? { ...ici, fin: cible.fin, ancre: cible.ancre, vedette: cible.vedette } : ici);
     } catch (x) { if (!mort) { message(x.message); commandes(true); } }
   }
@@ -357,9 +372,9 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     choisir() { if (selection) { choisir(selection); courant.fenetre.getSelection()?.removeAllRanges(); } },
     revenir() { if (retours.length) aller(retours.pop()); },
     table() {
-      const lignes = livre.table.length ? livre.table : livre.chapitres.map((c, chapitre) => ({ chapitre, titre: c.titre }));
-      const f = ctx.feuille(`<h2>${e(bref(livre.titre, 80))}</h2>` + lignes.map((t, i) => agir(t.titre, "vChapitre", i)).join(""));
-      const i = lignes.findLastIndex(t => t.chapitre <= ici.chapitre);
+      const lignes = livre.table.length ? livre.table : livre.chapitres.map((c, chapitre) => ({ chapitre, titre: c.titre })), vus = lignes.map((t, i) => ({ ...t, i })).filter(t => !passes.has(t.chapitre));
+      const f = ctx.feuille(`<h2>${e(bref(livre.titre, 80))}</h2>` + vus.map(t => agir(t.titre, "vChapitre", t.i)).join(""));
+      const i = vus.findLastIndex(t => t.chapitre <= ici.chapitre);
       if (i >= 0) { const b = f.querySelectorAll("button")[i]; b.setAttribute("aria-current", "location"); f.scrollTop = Math.max(0, b.offsetTop - 90); }
     },
     chapitre(i) {

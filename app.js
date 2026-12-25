@@ -69,6 +69,8 @@ async function afficher() {
 }
 addEventListener("scroll", () => { if (ici) places[ici] = scrollY; }, { passive: true });
 addEventListener("hashchange", afficher);
+// Un pincement agrandirait toute l'application, sans retour possible ; la taille du texte se règle dans « Aa ».
+for (const n of ["gesturestart", "gesturechange"]) document.addEventListener(n, x => x.preventDefault(), { passive: false });
 
 // Dans un livre, le menu de sélection d'Android s'efface devant celui de Vélin ; il revient dans les champs où l'on écrit, pour coller.
 const selectionSeule = () => { const r = route(); telephone?.selection(r.salle === "velin" && r.vue === "lire" && !document.activeElement?.matches("input,textarea")); };
