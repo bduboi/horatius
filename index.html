@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob:; worker-src 'self'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Horatius">
+<meta name="theme-color" content="#000000">
+<title>Horatius</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><button id="retour" aria-label="Retour" hidden>‹</button><div class="salles"><a data-salle="horatius" href="#horatius">Horatius</a><a data-salle="littre" href="#littre">Littré</a><a data-salle="velin" href="#velin">Vélin</a><a data-salle="ieurre" href="#ieurre">Ieurre</a></div><button id="reglages" aria-label="Lecture et à propos">Aa</button></header>
+<main id="page"></main>
+<button id="pilule" hidden></button>
+<nav></nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>
