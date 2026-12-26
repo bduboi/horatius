@@ -246,7 +246,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) for 
 
 async function demarrer() {
   try {
-    await reprendreAncien().catch(console.warn); Object.assign(prefs, await lire("carnet", "prefs")); apparence();
+    await reprendreAncien().catch(console.warn); await accorder(true).catch(console.error); Object.assign(prefs, await lire("carnet", "prefs")); apparence();
     if (mobile && !seule && !passe) {
       racine.classList.add("installer");
       page.innerHTML = `<div class="seuil"><div class="gravure"><span class="embleme"></span></div><h1>Horatius</h1><p class="mention">${enEdition(mention)}</p></div><ol class="etapes">`
@@ -262,6 +262,20 @@ async function demarrer() {
   } catch (x) { console.error(x); }
   await ouvrirSalles(); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && seule) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
 }
+/** Le carnet commun avec la liseuse (outils/kobo/synchroniser.mjs) : au lancement, reprendre ce que le Mac a posé ; puis tenir à jour ce qu'il viendra lire. */
+async function accorder(reprendre) {
+  if (!telephone?.carnet) return;
+  const l = { favoris: [], ...await lire("carnet", "littre") }, i = { gardes: [], ...await lire("carnet", "ieurre") };
+  const recu = reprendre && telephone.retour();      // au lancement seulement, avant que les salles n'ouvrent leur carnet
+  if (recu) {
+    const { ajouter, retirer } = JSON.parse(recu), dehors = new Set(retirer), numero = c => +/^littre\/(\d+)$/.exec(c)?.[1];
+    l.favoris = l.favoris.filter(n => !dehors.has("littre/" + n)); i.gardes = i.gardes.filter(g => !dehors.has(g.chemin));
+    for (const g of [...ajouter].reverse()) { const n = numero(g.chemin); if (n) { if (!l.favoris.includes(n)) l.favoris.unshift(n); } else if (!i.gardes.some(x => x.chemin === g.chemin)) i.gardes.unshift(g); }
+    await poser("carnet", "littre", l); await poser("carnet", "ieurre", i); telephone.repris();
+  }
+  telephone.carnet(JSON.stringify({ favoris: l.favoris, gardes: i.gardes }));
+}
+if (telephone?.carnet) document.addEventListener("visibilitychange", () => { if (document.hidden) accorder(false).catch(console.error); });
 // Le geste « retour » d'Android : fermer ce qui est ouvert, sinon revenir ; faux s'il n'y a plus rien à quitter.
 globalThis.retourTelephone = () => { const d = document.querySelector(".estampe"), r = document.getElementById("retour"); const s = document.getElementById("v-choix"), f = document.querySelector('#v-fenetre iframe[aria-hidden="false"]'); if (d) d.remove(); else if (s && !s.hidden && f) f.contentWindow.getSelection().removeAllRanges(); else if (document.getElementById("feuille")) fermerFeuille(); else if (racine.dataset.vue === "lire" && history.state?.n > 1) history.back(); else if (!r.hidden) r.click(); else if (racine.dataset.salle !== "horatius") location.hash = "horatius/accueil"; else return false; return true; };
 if (telephone) { addEventListener("telephone-mot", x => consulter(x.detail.trim())); addEventListener("telephone-depot", () => rangerDeposes().catch(console.error)); }

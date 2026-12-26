@@ -1,5 +1,6 @@
 // Littré, les mots. Les ouvrages restent dans le coffre, les choix du lecteur dans le carnet.
 import { e, brut, P, leg, rep, it, cmd, agir, lig, lien, ecrit, ecrire, dateLongue, jourDe, vedette } from "../commun/outils.js";
+import { battre } from "../commun/paquet.js";
 import { Dictionnaire, joindre, complet, siecle } from "./littre-base.js";
 import { Repertoire, code, filtre, parcours, capitale, titre as titreGroupe, periode, periodes, themes, usages,
   dateMot, selection, echeances, revision, verdict } from "./littre-parcours.js";
@@ -10,6 +11,13 @@ let ctx, db, index, carnet, date = new Date(), hasard, erreur = "", session, tou
 let requete = "", mode = "mots", limite = 60, attente, recherche = 0, onglet = "favoris", effacement = false;
 let nombre = 60, rangMot = 0, pageArticle, reprise;
 const aujourdHui = () => jourDe(date);
+// Les cinq cents derniers mots sortis au hasard, gardés d'une ouverture à l'autre, ne reviennent pas tout de suite.
+const sortis = () => { try { return JSON.parse(localStorage.getItem("littre-sortis")) ?? []; } catch { return []; } };
+async function auHasard(jour) {
+  const l = sortis(), a = await index.hasard(new Set([...l, jour]));
+  if (a) try { localStorage.setItem("littre-sortis", JSON.stringify([...l, a.id].slice(-500))); } catch {}
+  return a;
+}
 const rien = () => P("Article indisponible.");
 const nombreMots = n => n === 1 ? "Un mot" : n.toLocaleString("fr-FR") + " mots";
 const rubriques = ["Remarque", "Synonyme", "Proverbes", "Historique", "Étymologie", "Supplément", "Prononciation"];
@@ -58,7 +66,7 @@ function presentation(a, niveau) {
 }
 async function aujourdhui() {
   const j = aujourdHui(), t = tour, id = await db.jour(j);
-  const [a, autre] = await Promise.all([lire(id), hasard || index.hasard(id)]);
+  const [a, autre] = await Promise.all([lire(id), hasard || auHasard(id)]);
   if (!a) return rien();
   if (autre && !hasard) {
     autre.rey = await db.rey(autre.id);
@@ -71,7 +79,7 @@ async function aujourdhui() {
     (dus ? lig("À réviser", "carnet/revoir", nombreMots(dus)) : "") + ctx.imprimeur(false);
 }
 async function autreMot() {
-  const t = tour, a = await index.hasard(await db.jour(aujourdHui()), hasard?.id);
+  const t = tour, a = await auHasard(await db.jour(aujourdHui()));
   if (t !== tour || !a) return;
   a.rey = await db.rey(a.id);
   if (t === tour) { hasard = a; return ctx.rendre(true); }
@@ -226,7 +234,7 @@ let paquet;
 async function parcourir(arg) {
   const f = filtre(arg), j = aujourdHui(), t = tour;
   if (paquet?.arg !== arg || paquet.j !== j) {
-    const liste = await index.groupe(f, j);
+    const liste = battre(await index.groupe(f));      // rebattu à chaque fois : jamais deux fois la même suite
     if (t !== tour) return "";
     paquet = { liste, arg, j }; rangMot = 0;
   }

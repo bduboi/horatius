@@ -1,5 +1,6 @@
 // Découpage et thèmes de Periodes.kt. Les dates viennent de Rey, à défaut de l’Historique.
 import { cle, siecle } from "./littre-base.js";
+import { hasardVrai } from "../commun/paquet.js";
 
 export const periodes = [
   ["Le Moyen Âge", 842, 1351], ["Le moyen français", 1352, 1605],
@@ -105,18 +106,20 @@ export class Repertoire {
   auteurs() { return this.noms ??= this.db.lire("SELECT nom,debut,fin FROM auteur ORDER BY debut").then(auteurs); }
   doublets() { return this.paires ??= this.db.lire("SELECT a,b,etymon FROM doublet ORDER BY etymon"); }
   // Un tirage ne doit pas attendre la lecture des 78 599 repères.
-  async hasard(jour, precedent) {
+  // Des numéros tirés dans tout le dictionnaire : chaque mot a la même chance. « evites » : les mots sortis récemment.
+  async hasard(evites = new Set()) {
     const [[max]] = await this.db.lire("SELECT max(id) FROM repere");
-    const debut = Math.floor(Math.random() * max);
-    for (const point of [debut, 0]) {
-      const ids = await this.db.lire(`SELECT r.id FROM repere r JOIN entree e ON e.id=r.id
-        WHERE r.id>? AND r.usage BETWEEN 20 AND 299 AND NOT ${exclu} ORDER BY r.id LIMIT 24`, [point]);
-      for (const [id] of ids) if (id !== jour && id !== precedent) {
+    let secours = null;
+    for (let essai = 0; essai < 8; essai++) {
+      const numeros = [...new Set(Array.from({ length: 48 }, () => 1 + Math.floor(hasardVrai() * max)))];
+      const bons = new Set((await this.db.lire(`SELECT r.id FROM repere r JOIN entree e ON e.id=r.id
+        WHERE r.id IN (${numeros.join()}) AND r.usage BETWEEN 20 AND 299 AND NOT ${exclu}`)).map(([id]) => id));
+      for (const id of numeros) if (bons.has(id)) {
         const a = await this.db.article(id);
-        if (a?.etymologie) return a;
+        if (a?.etymologie) { if (!evites.has(id)) return a; secours ??= a; }
       }
     }
-    return null;
+    return secours;
   }
   index() { return this.preparation ??= this.preparer(); }
   async preparer() {

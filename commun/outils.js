@@ -1,4 +1,5 @@
 // Ce que les trois salles partagent : écriture du HTML, mots, préférences, carnet.
+import { hasardVrai } from "./paquet.js";
 import { lire, poser } from "./coffre.js";
 export const brut = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const e = s => brut(s).replace(/« /g, "«\u00a0").replace(/ (?=[»;:!?])/g, "\u00a0");   // l'espace d'une ponctuation ne se coupe pas
@@ -8,7 +9,7 @@ export const lien = (nom, chemin) => `<a class="cmd" href="#${brut(encodeURI(che
 export const lig = (titre, chemin, sous = "") => `<a class="lig" href="#${brut(encodeURI(chemin))}">${e(titre)}${String(sous).trim() ? `<small>${e(sous)}</small>` : ""}</a>`;
 export const agir = (titre, acte, arg = "", sous = "") => `<button class="lig" data-acte="${acte}" data-arg="${brut(arg)}">${e(titre)}${sous ? `<small>${e(sous)}</small>` : ""}</button>`;
 export const tete = (r, c, a) => `<div class="tete">${rep(r)}${cmd(c, a)}</div>`;
-export const neuve = () => Math.floor(Math.random() * 2 ** 48);
+export const neuve = () => Math.floor(hasardVrai() * 2 ** 48);
 export const jourDe = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 export const dateLongue = d => d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const plat = s => s.toLowerCase().replaceAll("œ", "oe").replaceAll("æ", "ae").normalize("NFD").replace(/\p{M}+/gu, "");
