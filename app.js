@@ -3,7 +3,7 @@ import { e, brut, P, leg, rep, cmd, agir, vedette, prefs, garderPrefs, ecrit, mo
 import { lire, poser, cles, reprendreAncien } from "./commun/coffre.js";
 import * as savant from "./commun/savant.js";
 import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
-import { mention, libre, morceaux, joints } from "./edition.js";
+import { mention, libre, morceaux, joints, couleur } from "./edition.js";
 const salles = { horatius, littre, velin, ieurre }, page = document.getElementById("page"), racine = document.documentElement, prete = {};
 const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau" };
 const petites = ["ieurre", "grevisse", "brunot"];     // tenues en mémoire ; les autres sont lues page à page
@@ -15,7 +15,7 @@ const enEdition = (m, n = m.replace(/ prinxit$/, "")) => n !== m ? enEdition(n) 
 let mentionHtml = enItalique(mention), edition = null, sansPhrase = false;
 /** L'édition ouverte par la phrase : son nom et ses deux gravures, gardés dans l'appareil. */
 function poserEdition() {
-  if (!edition) return; mentionHtml = enItalique(edition.mention);
+  racine.classList.toggle("couleur", !!(edition ? edition.couleur : couleur)); if (!edition) return; mentionHtml = enItalique(edition.mention);
   for (const k of ["nuit", "jour"]) racine.style.setProperty("--" + k, `url("${URL.createObjectURL(new Blob([edition[k]], { type: "image/png" }))}")`);
 }
 const imprimeur = (nom = true) => `<div class="marque"${nom ? ' data-acte="estampe"' : ""}><div class="embleme"></div>${nom ? `<span>${mentionHtml}</span>` : ""}</div>`;
@@ -154,7 +154,7 @@ async function desceller(phrase, dire) {
   const C = crypto.subtle, cle = await C.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: octets(o.sel), iterations: o.tours }, await C.importKey("raw", new TextEncoder().encode(mots), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
   let boite; for (const b of o.boites) try { boite = enJson(await ouvrir(cle, octets(b))); break; } catch { /* une autre édition */ }
   if (!boite) return dire("Ce n’est pas la bonne phrase.");
-  try { const k = await cleDe(octets(boite.k)), [nuit, jour] = await Promise.all([boite.nuit, boite.jour].map(f => prendreScelle(k, f))); edition = { mention: boite.mention, nuit, jour, livres: boite.livres }; await poser("ouvrages", "edition", edition); }
+  try { const k = await cleDe(octets(boite.k)), [nuit, jour] = await Promise.all([boite.nuit, boite.jour].map(f => prendreScelle(k, f))); edition = { mention: boite.mention, couleur: boite.couleur, nuit, jour, livres: boite.livres }; await poser("ouvrages", "edition", edition); }
   catch (x) { console.warn(x); return dire("Le réseau s’est interrompu. Réessayez."); }
   poserEdition(); return demarrer();
 }
@@ -254,26 +254,29 @@ async function demarrer() {
     }
     if (scelles && !edition) { edition = await lire("ouvrages", "edition") ?? null; poserEdition(); }
     if (scelles && !edition && !sansPhrase) return demanderPhrase();
-    if (seule && edition?.livres && !choisis() && await lireOffre()) { if (offre.some(x => x.livre && !x.id)) return proposer(true); garderChoix(offre.filter(x => x.livre).map(x => x.nom)); }
+    if ((seule || telephone) && edition?.livres && !choisis() && await lireOffre()) { if (offre.some(x => x.livre && !x.id)) return proposer(true); garderChoix(offre.filter(x => x.livre).map(x => x.nom)); }
     racine.classList.remove("installer");
     // Une panne d'accès n'est pas une absence : ne reprendre le dictionnaire que si le rangement répond qu'il ne l'a pas.
     let la; try { la = await savant.presentes(); } catch (x) { console.warn(x); page.innerHTML = `<h1 class="esp">Horatius</h1>` + P(x.message) + leg("Rien n’est perdu. Fermez l’autre fenêtre, puis réessayez.") + cmd("Réessayer", "recharger"); return; }
     for (const [n, source] of [["littre", morceaux], ["richelet", ["richelet.db"]]]) if (morceaux.length && !la.includes(n)) { page.innerHTML = `<h1 class="esp">Littré</h1>` + leg("Le dictionnaire se range dans l’appareil. Une seule fois." + (telephone ? "" : " Environ 120 Mo : laissez Horatius ouvert.")); eveiller(); await savant.importer(n, source.map(m => new URL(m, location.href).href)).catch(x => console.warn(n, x)); }
   } catch (x) { console.error(x); }
-  await ouvrirSalles(); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && seule) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
+  await ouvrirSalles(); if (aRetirer.length) await retirerLivres().catch(console.error); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && (seule || telephone)) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
 }
+/** Les livres que le Mac demande de retirer, par leur empreinte ; passages et place restent. */
+let aRetirer = [];
+async function retirerLivres() { for (const id of await cles("livres")) if (aRetirer.some(h => id.startsWith(h))) await velin.retirer(id); aRetirer = []; await ouvrirSalles(); }
 /** Le carnet commun avec la liseuse (outils/kobo/synchroniser.mjs) : au lancement, reprendre ce que le Mac a posé ; puis tenir à jour ce qu'il viendra lire. */
 async function accorder(reprendre) {
   if (!telephone?.carnet) return;
   const l = { favoris: [], ...await lire("carnet", "littre") }, i = { gardes: [], ...await lire("carnet", "ieurre") };
   const recu = reprendre && telephone.retour();      // au lancement seulement, avant que les salles n'ouvrent leur carnet
   if (recu) {
-    const { ajouter, retirer } = JSON.parse(recu), dehors = new Set(retirer), numero = c => +/^littre\/(\d+)$/.exec(c)?.[1];
+    const { ajouter = [], retirer = [], livres = [] } = JSON.parse(recu), dehors = new Set(retirer), numero = c => +/^littre\/(\d+)$/.exec(c)?.[1];
     l.favoris = l.favoris.filter(n => !dehors.has("littre/" + n)); i.gardes = i.gardes.filter(g => !dehors.has(g.chemin));
     for (const g of [...ajouter].reverse()) { const n = numero(g.chemin); if (n) { if (!l.favoris.includes(n)) l.favoris.unshift(n); } else if (!i.gardes.some(x => x.chemin === g.chemin)) i.gardes.unshift(g); }
-    await poser("carnet", "littre", l); await poser("carnet", "ieurre", i); telephone.repris();
+    await poser("carnet", "littre", l); await poser("carnet", "ieurre", i); telephone.repris(); aRetirer = livres;
   }
-  telephone.carnet(JSON.stringify({ favoris: l.favoris, gardes: i.gardes }));
+  telephone.carnet(JSON.stringify({ favoris: l.favoris, gardes: i.gardes, livres: await cles("livres") }));
 }
 if (telephone?.carnet) document.addEventListener("visibilitychange", () => { if (document.hidden) accorder(false).catch(console.error); });
 // Le geste « retour » d'Android : fermer ce qui est ouvert, sinon revenir ; faux s'il n'y a plus rien à quitter.
@@ -281,4 +284,4 @@ globalThis.retourTelephone = () => { const d = document.querySelector(".estampe"
 if (telephone) { addEventListener("telephone-mot", x => consulter(x.detail.trim())); addEventListener("telephone-depot", () => rangerDeposes().catch(console.error)); }
 // La page d'abord : le rangement pour l'usage sans réseau n'attend que les polices et la gravure, pour ne pas les ralentir.
 else Promise.race([new Promise(r => setTimeout(r, 30000)), Promise.all([document.fonts.ready, new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = "embleme_nuit.png"; })])]).then(() => navigator.serviceWorker?.register("sw.js")).catch(console.warn);
-apparence(); demarrer();
+poserEdition(); apparence(); demarrer();

@@ -54,6 +54,8 @@ table{border-spacing:0;font-size:calc(var(--c) - 3px)}td{padding:5px 16px 5px 0;
 .marque{text-align:center;padding:48px 0 24px;font-size:14px}
 .embleme{width:58px;height:58px;margin:auto;opacity:.24;background:currentColor;-webkit-mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat;mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat}
 .blanc .embleme{-webkit-mask-image:var(--jour,url(embleme.png));mask-image:var(--jour,url(embleme.png))}
+/* Une édition peut avoir son emblème en couleurs : l’image même, non son encre. */
+.couleur .embleme{width:104px;height:72px;opacity:.62;-webkit-mask:none;mask:none;background:var(--jour,url(embleme.png)) center/contain no-repeat}
 .marque span{opacity:.36;display:block;margin-top:7px}
 .estampe{position:fixed;inset:0;z-index:5;background:var(--fond);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px}
 .estampe .embleme{width:300px;height:300px;opacity:1;margin:0}
@@ -82,6 +84,7 @@ table{border-spacing:0;font-size:calc(var(--c) - 3px)}td{padding:5px 16px 5px 0;
 [data-porte=littre]{--porte:#e2725b}[data-porte=velin]{--porte:#c9b18a}[data-porte=ieurre]{--porte:#ffda4c}
 .blanc [data-porte=littre]{--porte:#9b2d1f}.blanc [data-porte=velin]{--porte:#7a5c2e}.blanc [data-porte=ieurre]{--porte:#7d6200}
 @media(min-width:760px){[data-salle=horatius][data-vue=accueil] main{max-width:940px}.portes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 44px;border:0}.porte{border-top:.5px solid var(--trait);grid-template-columns:minmax(0,1fr);padding:18px 30px 18px 0}}
+.couleur .gravure .embleme{width:min(88vw,430px);height:min(53vw,30vh,258px)}
 @media(max-height:700px){.gravure .embleme{width:26vh;height:26vh}.seuil h1{font-size:40px;margin:12px 0 4px}.portes{margin-top:14px}.porte{padding:9px 30px 9px 0}[data-salle=horatius][data-vue=accueil] main{padding-top:calc(40px + env(safe-area-inset-top));padding-bottom:8px}}
 .installer :is(header,nav){display:none}.etapes{margin:34px 0 22px;padding-left:1.3em;list-style:decimal}.etapes li{padding:0 0 12px 6px}.etapes li::marker{color:var(--accent);font-family:Didot-M}.installer .cmd{color:var(--gris)}
 [hidden]{display:none!important}
