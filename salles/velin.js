@@ -4,15 +4,15 @@ import { e, brut, P, leg, rep, cmd, agir, lig, lien, prefs, garderPrefs, ecrit, 
 import { defauts, ecran, lecteur, reglages } from "./velin-lecture.js";
 import { emploisDe, recherches } from "./velin-chercher.js";
 
-let ctx, livres = [], recherche, lecture, selection, ouvrier, numero = 0, tri = "Récent", filtre = "", suppression = null;
+let ctx, livres = [], recherche, lecture, selection, ouvrier, numero = 0, tri = "En cours", filtre = "", suppression = null;
 let options = { ...defauts }, choix, coords, erreur = "";
 const requetes = new Map(), etats = new Map(), couvertures = new Map();
 const trouver = id => livres.find(l => l.id === id);
 const $ = id => document.getElementById("v-" + id);
 const trier = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true });
-const date = l => l.etat.date || l.ajout;
+/** Le livre que l'on est en train de lire : le dernier ouvert, tant qu'il n'est pas marqué lu. */
+const enCours = () => livres.filter(l => l.etat.date && !l.etat.lu).sort((a, b) => b.etat.date - a.etat.date)[0];
 function comparer(a, b) {
-  if (tri === "Récent") return date(b) - date(a);
   if (tri === "Auteur") {
     const d = trier(a.auteur, b.auteur); if (d) return d;
   }
@@ -111,7 +111,7 @@ async function ouvrir(contexte) {
     lien.href = new URL("./velin-style.css", import.meta.url); document.head.append(lien);
   }
   options = { ...defauts, ...await ecrit("velin-options", {}), blanc: !!prefs.blanc };
-  tri = await ecrit("velin-tri", "Récent");
+  tri = await ecrit("velin-tri", "En cours"); if (tri === "Récent") tri = "En cours";
   choix = { groupes: [null, null], comparer: false, selections: [], accents: false, concordance: false, flexions: true, historique: [], ...await ecrit("velin-recherche", {}) };
   livres = await Promise.all((await cles("livres")).map(async id => {
     const l = await lire("livres", id), k = "velin-" + id;
@@ -135,24 +135,24 @@ async function ouvrir(contexte) {
 const depot = () => '<label class="lig">Ajouter des livres<input type="file" multiple hidden data-depot></label><p class="leg" id="avis" role="status"></p>';
 const serie = l => [l.serie, l.serie && l.tome ? "tome " + l.tome : ""].filter(Boolean).join(" · ");
 const etape = l => l.etat.lu ? "Lu" : l.etat.place ? (l.etat.pourcent ?? 0) + " %" : "";
-function rangee(l, tete = false) {
+function reste(l) {
+  const { mots, fini } = etats.get(l.id) ?? {}; if (!mots || !fini) return "";
+  const minutes = Math.max(1, Math.ceil((1 - (l.etat.pourcent || 0) / 100) * mots / 250));
+  return "il reste " + (minutes >= 60 ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0") : minutes + " min");
+}
+function rangee(l) {
   const sous = [l.auteur, serie(l), etape(l)].filter(Boolean);
-  const mots = etats.get(l.id)?.mots;
-  if (tete && mots && etats.get(l.id).fini) {
-    const minutes = Math.max(1, Math.ceil((1 - (l.etat.pourcent || 0) / 100) * mots / 250));
-    sous.push("il reste " + (minutes >= 60 ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0") : minutes + " min"));
-  }
-  return `<div class="v-rangee${tete ? " v-reprise" : ""}"><a class="v-livre" href="#lire/${brut(l.id)}">${couverture(l)}
+  return `<div class="v-rangee"><a class="v-livre" href="#lire/${brut(l.id)}">${couverture(l)}
     <span>${e(l.titre)}${sous.map(s => "<small>" + e(s) + "</small>").join("")}</span></a>
     <a class="cmd" aria-label="Détails de ${brut(l.titre)}" href="#details/${brut(l.id)}">Détails</a></div>`;
 }
 function rayons() {
   const liste = livres.filter(l => cle([l.titre, l.auteur, l.serie].join(" ")).includes(cle(filtre)));
-  const tete = !filtre && liste.filter(l => l.etat.date && !l.etat.lu).sort((a, b) => b.etat.date - a.etat.date)[0];
-  return (tete ? rep("Reprendre") + rangee(tete, true) : "") + liste.filter(l => l !== tete).sort(comparer).map(l => rangee(l)).join("");
+  const l = !filtre && tri === "En cours" && enCours(); if (l) return `<a class="v-encours" href="#lire/${brut(l.id)}">${couverture(l)}<h2>${e(l.titre)}</h2>${leg(l.auteur)}<p><em>Reprendre</em></p>${leg([etape(l), reste(l)].filter(Boolean).join(" · "))}</a><p class="v-encours"><a class="cmd leg" href="#details/${brut(l.id)}">Détails</a></p>`;
+  return liste.sort(comparer).map(l => rangee(l)).join("");
 }
 function bibliotheque() {
-  const menu = ["Récent", "Titre", "Auteur", "Série"].map(t => `<button class="cmd ${tri === t ? "oui" : ""}" aria-pressed="${tri === t}" data-acte="vTri" data-arg="${t}">${t}</button>`).join("");
+  const ici = tri === "En cours" && !enCours() ? "Titre" : tri, menu = [...(enCours() ? ["En cours"] : []), "Titre", "Auteur", "Série"].map(t => `<button class="cmd ${ici === t ? "oui" : ""}" aria-pressed="${ici === t}" data-acte="vTri" data-arg="${t}">${t}</button>`).join("");
   return "<h1>Livres</h1>" + (livres.length ? `<div class="champ"><input id="v-filtre" type="text" aria-label="Filtrer les livres" placeholder="Titre, auteur, série" value="${brut(filtre)}"></div><div class="genres">${menu}</div>
     <div id="v-rayons">${rayons()}</div><p class="leg esp" role="status" id="v-index">${e(avance())}</p>` : "") + depot() + (erreur ? leg(erreur) : "");
 }
@@ -279,7 +279,7 @@ const salle = {
     ["passages", "Passages", '<path d="M6 3h12v18l-6-4-6 4z"/>']
   ],
   invite() {
-    const l = livres.filter(l => l.etat.date && !l.etat.lu).sort((a, b) => b.etat.date - a.etat.date)[0];
+    const l = enCours();
     return l ? "En cours : " + l.titre : livres.length ? livres.length + (livres.length > 1 ? " livres" : " livre") : "";
   },
   ouvrir, ajouter, retirer, emplois, place, actes, apres,

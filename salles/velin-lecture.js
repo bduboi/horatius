@@ -21,6 +21,7 @@ export function ecran(livre, consultation, resultats, renvoi) {
     ${consultation ? "" : '<button id="v-sortir" data-acte="vSortir" aria-label="Revenir aux livres">‹  Livres</button>'}
     <button id="v-choix" data-acte="vChoix" hidden>Sélection</button>
     <div id="v-outils" hidden>
+      <div class="embleme"></div>
       <div class="v-ligne">${cmd("Sommaire", "vTable")}${cmd("Chercher", "vChercher")}${cmd("Aa", "vAa")}</div>
       <div class="v-ligne"><span id="v-chapitre"></span><span id="v-pourcent"></span></div>
       <input id="v-avance" type="range" min="0" max="1000" aria-label="Progression dans le livre">

@@ -11,10 +11,9 @@
 .v-livre small{display:block;margin-top:5px}
 .v-livre img,.v-sans{width:54px;height:78px;object-fit:contain;flex:none}
 .v-sans{display:grid;place-items:center;text-align:center;padding:3px;font:12px Didot-M;border:.5px solid var(--trait);overflow:hidden}
-.v-reprise{align-items:flex-start;margin:0 0 18px}
-.v-reprise .v-livre{font:25px Didot-M}
-.v-reprise .v-livre small{font:17px Pleiade}
-.v-reprise img,.v-reprise .v-sans{width:clamp(76px,22vw,118px);height:auto;aspect-ratio:2/3;font-size:16px}
+.v-encours{display:block;text-align:center}.v-encours>*{margin:0 auto 6px;text-align:center}
+.v-encours img,.v-encours .v-sans{display:block;width:auto;max-width:72vw;height:min(42vh,380px);object-fit:contain;margin:14px auto 20px;font-size:24px}.v-encours .v-sans{display:grid;aspect-ratio:2/3}
+#v-outils .embleme{width:91px;height:110px;opacity:1;margin:0 auto 4px}.couleur #v-outils .embleme{width:190px}
 .v-detail{margin:4px auto 28px;display:flex;justify-content:center}
 .v-detail img,.v-detail .v-sans{max-height:36vh;width:min(44vw,185px);height:auto;aspect-ratio:2/3;object-fit:contain;font-size:24px}
 .v-case,.v-livre input,.v-mesure{cursor:pointer}

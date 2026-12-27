@@ -11,7 +11,7 @@ button,a{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-
 button:active,a:active{opacity:.5}
 :focus-visible{outline:1px solid var(--gris);outline-offset:4px}
 header{position:fixed;z-index:2;top:0;left:0;right:0;height:calc(48px + env(safe-area-inset-top));padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);background:var(--fond);display:flex;align-items:center;justify-content:center}
-.salles{--l:calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right))/100);display:flex;gap:clamp(11px,3.9*var(--l),20px);font:clamp(16px,4.9*var(--l),22px) Didot-M}.salles a{color:var(--gris);padding:8px 0;position:relative;transition:color .15s}.salles a.ici{color:var(--encre)}
+.salles{--l:calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right))/100);display:flex;gap:clamp(11px,3.9*var(--l),20px);font:clamp(16px,4.9*var(--l),22px) Didot-M}.salles{align-items:center}.salles a[data-salle=horatius]{padding:0}.salles .embleme{display:block;width:40px;height:46px;opacity:1}.salles a[data-salle=horatius]:after{display:none}.salles a{color:var(--gris);padding:8px 0;position:relative;transition:color .15s}.salles a.ici{color:var(--encre)}
 .salles a.ici:after{content:"";position:absolute;right:-8px;bottom:14px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
 header button{position:absolute;height:48px;width:60px;font-size:19px;text-align:center}
 #retour{left:env(safe-area-inset-left);font-size:32px}#reglages{right:env(safe-area-inset-right)}
@@ -52,11 +52,12 @@ table{border-spacing:0;font-size:calc(var(--c) - 3px)}td{padding:5px 16px 5px 0;
 .large{overflow-x:auto;margin-bottom:14px}.large img{width:100%;display:block}.large.zoom img{width:1050px;max-width:none}
 .esp{margin-top:28px}
 .marque{text-align:center;padding:48px 0 24px;font-size:14px}
-.embleme{width:58px;height:58px;margin:auto;opacity:.24;background:currentColor;-webkit-mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat;mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat}
+.embleme{width:116px;height:140px;margin:auto;opacity:.8;background:currentColor;-webkit-mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat;mask:var(--nuit,url(embleme_nuit.png)) center/contain no-repeat}
 .blanc .embleme{-webkit-mask-image:var(--jour,url(embleme.png));mask-image:var(--jour,url(embleme.png))}
 /* Une édition peut avoir son emblème en couleurs : l’image même, non son encre. */
-.couleur .embleme{width:104px;height:72px;opacity:.62;-webkit-mask:none;mask:none;background:var(--jour,url(embleme.png)) center/contain no-repeat}
-.marque span{opacity:.36;display:block;margin-top:7px}
+.couleur .embleme{width:200px;height:120px;opacity:1;-webkit-mask:none;mask:none;background:var(--jour,url(embleme.png)) center/contain no-repeat}
+.couleur .salles .embleme{width:66px;height:40px}
+.marque span{opacity:.6;display:block;margin-top:7px}
 .estampe{position:fixed;inset:0;z-index:5;background:var(--fond);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px}
 .estampe .embleme{width:300px;height:300px;opacity:1;margin:0}
 .barre{height:2px;background:var(--trait);margin:20px 0}.barre i{display:block;height:2px;background:var(--jaune);width:0}

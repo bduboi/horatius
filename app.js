@@ -43,6 +43,7 @@ async function rendre(garde = false) {
   try { h = r.vue === "apropos" ? await apropos(s) : !prete[r.salle] && !s.toujours ? `<h1>${s.nom}</h1>` + P(s.absente) + depot() : await s.vues[r.vue](r.arg); }
   catch (x) { console.error(x); h = P("Ouverture impossible.") + leg(x.message ?? x); }
   if (t !== tour) return false;                       // on est déjà parti ailleurs
+  if (h != null && estOnglet(r) && !/class="(marque|gravure)"/.test(h)) h += imprimeur(false);      // au bas de chaque page de menu, la gravure de l'édition
   if (h != null) page.innerHTML = liens(h);
   if (garde) scrollTo(0, y);
   s.apres?.(r, page);
