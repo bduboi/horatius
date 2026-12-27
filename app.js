@@ -35,7 +35,7 @@ function route() {
 const liens = h => h.replace(/href="#([^"/]*)/g, (m, d) => Object.hasOwn(salles, d) ? m : `href="#${route().salle}/${d}`);
 const estOnglet = r => !r.arg && salles[r.salle].onglets.some(o => o[0] === r.vue);
 
-const places = {}; let ici = "";
+const places = {}; let ici = "", duLivre = false;
 history.scrollRestoration = "manual";
 async function rendre(garde = false) {
   const y = scrollY, r = route(), t = ++tour, s = salles[r.salle];
@@ -51,7 +51,8 @@ async function rendre(garde = false) {
 async function afficher() {
   if (racine.classList.contains("installer")) return;   // rien n'est encore ouvert : une bibliothèque vide ferait croire les livres perdus
   const r = route(), s = salles[r.salle];
-  if (!history.state) history.replaceState({ n: (Number(sessionStorage.n) || 0) + 1 }, ""); sessionStorage.n = history.state.n;
+  // Parti d'un livre vers Littré ou Ieurre, « ‹ » reste là, même en tête d'une salle, et ramène pas à pas jusqu'au texte.
+  if (!history.state) history.replaceState({ n: (Number(sessionStorage.n) || 0) + 1, livre: /^(littre|ieurre)$/.test(r.salle) && (racine.dataset.vue === "lire" || duLivre) }, ""); duLivre = !!history.state.livre; sessionStorage.n = history.state.n;
   const change = racine.dataset.salle !== r.salle; racine.dataset.salle = r.salle; racine.dataset.vue = r.vue;
   apparence(); fermerFeuille(true); licence = ""; quitter?.(); quitter = null; ici = "";
   for (const a of document.querySelectorAll("header a")) { const oui = a.dataset.salle === r.salle; a.classList.toggle("ici", oui); oui ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"); a.href = "#" + (oui ? r.salle + "/" + s.onglets[0][0] : sessionStorage["ou-" + a.dataset.salle] ?? a.dataset.salle + "/" + salles[a.dataset.salle].onglets[0][0]); }
@@ -60,7 +61,7 @@ async function afficher() {
   sessionStorage["ou-" + r.salle] = r.chemin;
   if (change) nav.innerHTML = s.onglets.map(([v, nom, d]) => `<a href="#${r.salle}/${v}" data-vue="${v}"><svg viewBox="0 0 24 24">${d}</svg>${nom}</a>`).join("");
   for (const a of nav.children) { const oui = a.dataset.vue === (sessionStorage["onglet-" + r.salle] ?? s.onglets[0][0]); a.classList.toggle("ici", oui); oui ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }
-  document.getElementById("retour").hidden = o;
+  document.getElementById("retour").hidden = o && !duLivre;
   s.entrer?.(r); selectionSeule();
   if (!await rendre()) return;
   ici = o ? r.chemin : history.state.n + r.chemin;
