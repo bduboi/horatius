@@ -10,6 +10,8 @@
 .v-livre{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.14}
 .v-livre small{display:block;margin-top:5px}
 .v-livre img,.v-sans{width:54px;height:78px;object-fit:contain;flex:none}
+.v-dossier{gap:14px;content-visibility:auto;contain-intrinsic-height:auto 105px}.v-dossier b{font:26px Didot-M;color:var(--accent)}
+button.v-livre{width:100%;font-size:inherit}
 .v-sans{display:grid;place-items:center;text-align:center;padding:3px;font:12px Didot-M;border:.5px solid var(--trait);overflow:hidden}
 .v-encours{display:block;text-align:center}.v-encours>*{margin:0 auto 6px;text-align:center}
 .v-encours img,.v-encours .v-sans{display:block;width:auto;max-width:72vw;height:min(42vh,380px);object-fit:contain;margin:14px auto 20px;font-size:24px}.v-encours .v-sans{display:grid;aspect-ratio:2/3}

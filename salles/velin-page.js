@@ -85,6 +85,8 @@ img:not([data-lien] img){pointer-events:none}
 a[data-lien]{color:${o.blanc ? "#7a5c2e" : "#c9b18a"}!important;cursor:pointer}
 ::highlight(passages){background:rgba(206,171,86,.38)}
 ::highlight(cible){background:rgba(206,171,86,.65)}
+::highlight(trouve){background-color:rgba(206,171,86,.4)}
+::highlight(ici){background-color:#ceab56;color:#000}
 `;
 }
 

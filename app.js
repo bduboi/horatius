@@ -2,12 +2,14 @@
 import { e, brut, P, leg, rep, cmd, agir, vedette, prefs, garderPrefs, ecrit, mots } from "./commun/outils.js";
 import { lire, poser, cles, reprendreAncien } from "./commun/coffre.js";
 import * as savant from "./commun/savant.js";
+import * as trouver from "./commun/trouver.js";
 import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
 import { mention, libre, morceaux, joints, couleur } from "./edition.js";
 const salles = { horatius, littre, velin, ieurre }, page = document.getElementById("page"), racine = document.documentElement, prete = {};
 const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau" };
 const petites = ["ieurre", "grevisse", "brunot"];     // tenues en mémoire ; les autres sont lues page à page
 const telephone = globalThis.Telephone;      // l'application Android (outils/horatius) ; absent partout ailleurs
+const mac = globalThis.Mac;      // l'application du Mac (outils/horatius-mac), de même
 const seule = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, mobile = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const enItalique = m => /[\u2e80-\u9fff]/.test(m) ? e(m) : /^[A-Z ]+$/.test(m) ? `<span class="capitales">${e(m)}</span>` : m && `<em>${e(m)}</em>`, scelles = joints === "scelles";
 /** Sous le titre : « Édition … », en capitales si le nom l'est. */
@@ -55,7 +57,7 @@ async function afficher() {
   // Parti d'un livre vers Littré ou Ieurre, « ‹ » reste là, même en tête d'une salle, et ramène pas à pas jusqu'au texte.
   if (!history.state) history.replaceState({ n: (Number(sessionStorage.n) || 0) + 1, livre: /^(littre|ieurre)$/.test(r.salle) && (racine.dataset.vue === "lire" || duLivre) }, ""); duLivre = !!history.state.livre; sessionStorage.n = history.state.n;
   const change = racine.dataset.salle !== r.salle; racine.dataset.salle = r.salle; racine.dataset.vue = r.vue;
-  apparence(); fermerFeuille(true); licence = ""; quitter?.(); quitter = null; ici = "";
+  apparence(); fermerFeuille(true); trouver.clore(); licence = ""; quitter?.(); quitter = null; ici = "";
   for (const a of document.querySelectorAll("header a")) { const oui = a.dataset.salle === r.salle; a.classList.toggle("ici", oui); oui ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"); a.href = "#" + (oui ? r.salle + "/" + s.onglets[0][0] : sessionStorage["ou-" + a.dataset.salle] ?? a.dataset.salle + "/" + salles[a.dataset.salle].onglets[0][0]); }
   const nav = document.querySelector("nav"), o = estOnglet(r);
   if (o) sessionStorage["onglet-" + r.salle] = r.vue;
@@ -71,6 +73,14 @@ async function afficher() {
 }
 addEventListener("scroll", () => { if (ici) places[ici] = scrollY; }, { passive: true });
 addEventListener("hashchange", afficher);
+if (mac) {
+  // Le menu du Mac : ⌘F ou ⌃F, puis ⌘G.
+  globalThis.trouver = sens => { if (sens) return trouver.pas(sens); if (racine.classList.contains("installer")) return; fermerFeuille(true); trouver.ouvrir(clore => salles[route().salle].trouveur?.(clore) ?? trouver.dansLaPage(page)); };
+  // La fenêtre change de taille, ou passe en plein écran : la ligne du haut reste en haut.
+  let ligne, change = 0; const retenir = () => { if (performance.now() - change < 300) return; const n = [70, 110, 160].map(y => document.elementFromPoint(innerWidth / 2, y)).find(n => n && n !== page && page.contains(n)); ligne = n && scrollY > 0 ? { n, y: n.getBoundingClientRect().top } : null; };
+  addEventListener("scroll", retenir, { passive: true });
+  addEventListener("resize", () => { change = performance.now(); if (ligne?.n.isConnected && racine.dataset.vue !== "lire") scrollBy(0, ligne.n.getBoundingClientRect().top - ligne.y); });
+}
 // Un pincement agrandirait toute l'application, sans retour possible ; la taille du texte se règle dans « Aa ».
 for (const n of ["gesturestart", "gesturechange"]) document.addEventListener(n, x => x.preventDefault(), { passive: false });
 
@@ -107,8 +117,8 @@ document.addEventListener("selectionchange", () => { const s = getSelection(), t
 
 const ctx = { libre, get mention() { return enEdition(edition?.mention ?? mention); }, depot: () => depot(), route, rendre, liens, imprimeur, consulter, feuille, fermerFeuille, savant, aller: c => { location.hash = encodeURI(c); }, presente: n => bases.includes(n), prete: n => !!prete[n],
   salle: n => salles[n], aLaSortie: f => { quitter = f; },
-  copier: t => telephone ? telephone.copier(t) : navigator.clipboard.writeText(t),
-  async partager(text, fichiers) { if (telephone) return partagerAndroid(text, fichiers?.[0]); try { await navigator.share(fichiers ? { files: fichiers } : { text }); } catch (x) { if (x.name === "AbortError") return; if (fichiers) { const a = document.createElement("a"); a.href = URL.createObjectURL(fichiers[0]); a.download = fichiers[0].name; a.click(); } else await navigator.clipboard?.writeText(text); } } };
+  copier: t => telephone ? telephone.copier(t) : mac ? mac.copier(t) : navigator.clipboard.writeText(t),
+  async partager(text, fichiers) { if (telephone) return partagerAndroid(text, fichiers?.[0]); if (mac) return fichiers ? mac.enregistrer(fichiers[0].name, await en64(fichiers[0])) : mac.copier(text); try { await navigator.share(fichiers ? { files: fichiers } : { text }); } catch (x) { if (x.name === "AbortError") return; if (fichiers) { const a = document.createElement("a"); a.href = URL.createObjectURL(fichiers[0]); a.download = fichiers[0].name; a.click(); } else await navigator.clipboard?.writeText(text); } } };
 
 const depot = () => `<label class="lig">Ajouter des ouvrages ou des livres<small>${e(bases.map(k => noms[k]).join(" · ") || "Ils restent dans l’appareil.")}</small><input type="file" multiple hidden data-depot></label><p class="leg" id="avis" role="status"></p>`;
 async function apropos(s) {
@@ -128,9 +138,10 @@ async function reconnaitre(f) {
   if (tables("document") && tables("question")) return "ieurre"; if (tables("paragraphe") && tables("plan")) return tables("subdivision") ? "grevisse" : "brunot";
   if (tables("vedette") && tables("alias")) return "richelet"; if (tables("article") && tables("lien")) return "rey"; if (tables("article") && tables("renvoi")) return "bloch"; return null;
 }
+const en64 = f => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result.split(",")[1] ?? ""); l.onerror = () => non(l.error); l.readAsDataURL(f); });
 async function partagerAndroid(texte, f) {
   if (!f) return telephone.partager(texte, "", "", "");
-  const l = new FileReader(); await new Promise((ok, non) => { l.onload = ok; l.onerror = non; l.readAsDataURL(f); }); telephone.partager("", f.name, f.type, l.result.split(",")[1] ?? "");
+  telephone.partager("", f.name, f.type, await en64(f));
 }
 // Les livres posés dans le dossier de l'application Android entrent d'eux-mêmes ; chacun n'en est retiré qu'une fois rangé.
 async function rangerDeposes() {
@@ -248,7 +259,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) for 
 
 async function demarrer() {
   try {
-    await reprendreAncien().catch(console.warn); await accorder(true).catch(console.error); Object.assign(prefs, await lire("carnet", "prefs")); apparence();
+    await reprendreAncien().catch(console.warn); await accorder(true).catch(console.error); if (mac && !(await cles("carnet")).length) await fetch("livres/carnet.json").then(r => r.ok ? r.json() : {}).then(async o => { for (const [k, v] of Object.entries(o)) await poser("carnet", k, v); }).catch(console.warn); Object.assign(prefs, await lire("carnet", "prefs")); apparence();
     if (mobile && !seule && !passe) {
       racine.classList.add("installer");
       page.innerHTML = `<div class="seuil"><div class="gravure"><span class="embleme"></span></div><h1>Horatius</h1><p class="mention">${enEdition(mention)}</p></div><ol class="etapes">`
@@ -262,7 +273,7 @@ async function demarrer() {
     let la; try { la = await savant.presentes(); } catch (x) { console.warn(x); page.innerHTML = `<h1 class="esp">Horatius</h1>` + P(x.message) + leg("Rien n’est perdu. Fermez l’autre fenêtre, puis réessayez.") + cmd("Réessayer", "recharger"); return; }
     for (const [n, source] of [["littre", morceaux], ["richelet", ["richelet.db"]]]) if (morceaux.length && !la.includes(n)) { page.innerHTML = `<h1 class="esp">Littré</h1>` + leg("Le dictionnaire se range dans l’appareil. Une seule fois." + (telephone ? "" : " Environ 120 Mo : laissez Horatius ouvert.")); eveiller(); await savant.importer(n, source.map(m => new URL(m, location.href).href)).catch(x => console.warn(n, x)); }
   } catch (x) { console.error(x); }
-  await ouvrirSalles(); if (aRetirer.length) await retirerLivres().catch(console.error); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && (seule || telephone)) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
+  await ouvrirSalles(); if (aRetirer.length) await retirerLivres().catch(console.error); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && (seule || telephone || mac)) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
 }
 /** Les livres que le Mac demande de retirer, par leur empreinte ; passages et place restent. */
 let aRetirer = [];
@@ -285,5 +296,5 @@ if (telephone?.carnet) document.addEventListener("visibilitychange", () => { if 
 globalThis.retourTelephone = () => { const d = document.querySelector(".estampe"), r = document.getElementById("retour"); const s = document.getElementById("v-choix"), f = document.querySelector('#v-fenetre iframe[aria-hidden="false"]'); if (d) d.remove(); else if (s && !s.hidden && f) f.contentWindow.getSelection().removeAllRanges(); else if (document.getElementById("feuille")) fermerFeuille(); else if (racine.dataset.vue === "lire" && history.state?.n > 1) history.back(); else if (!r.hidden) r.click(); else if (racine.dataset.salle !== "horatius") location.hash = "horatius/accueil"; else return false; return true; };
 if (telephone) { addEventListener("telephone-mot", x => consulter(x.detail.trim())); addEventListener("telephone-depot", () => rangerDeposes().catch(console.error)); }
 // La page d'abord : le rangement pour l'usage sans réseau n'attend que les polices et la gravure, pour ne pas les ralentir.
-else Promise.race([new Promise(r => setTimeout(r, 30000)), Promise.all([document.fonts.ready, new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = "embleme_nuit.png"; })])]).then(() => navigator.serviceWorker?.register("sw.js")).catch(console.warn);
+else if (!mac) Promise.race([new Promise(r => setTimeout(r, 30000)), Promise.all([document.fonts.ready, new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = "embleme_nuit.png"; })])]).then(() => navigator.serviceWorker?.register("sw.js")).catch(console.warn);
 poserEdition(); apparence(); demarrer();

@@ -41,7 +41,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   let zip, courant, ici = position(cible ?? etat.place, livre.chapitres.length), tour = 0, mort = false;
   // Les couvertures restent dans la bibliothèque ; à la lecture, on les passe. Les numéros de chapitre, eux, ne changent pas : places et passages gardés en dépendent.
   const passes = new Set(), voisin = (i, sens) => { do i += sens; while (passes.has(i)); return livre.chapitres[i] ? i : -1; };
-  let geste, dessin, ignore = 0, roue = 0, somme = 0, scroll, selection, derniereTaille, revision = 0;
+  let geste, dessin, ignore = 0, roue = 0, somme = 0, scroll, selection, enquete, derniereTaille, revision = 0;
   const ecouter = (n, nom, f) => n.addEventListener(nom, f, { signal: ecoute.signal });
   function commandes(oui) {
     if (oui && courant) vertical(courant);
@@ -62,13 +62,14 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   function garder() {
     if (!courant || mort) return;
     repere();
-    if (temporaire) return;
+    if (temporaire || enquete) return;
     etat.place = { ...ici }; etat.date = Date.now();
     etat.pourcent = Math.floor(progression(livre, courant.i, ici.debut, courant.longueur) * 100);
     sauver();
   }
   function surligner() {
-    if (courant) courant.surligner("passages", passages().filter(p => p.chapitre === courant.i));
+    if (!courant) return;
+    courant.surligner("passages", passages().filter(p => p.chapitre === courant.i)); enquete?.marquer();
   }
   function selectionner(c) {
     if (mort || c !== courant) return;
@@ -191,6 +192,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
   }
   function tourner(sens, dx = 0) {
     const c = courant; if (!c || mort) return;
+    if (sens) enquete?.clore(true);      // qui tourne la page reprend sa lecture ici ; « Revenir » ramène d'où il venait
     tour++; // un demi-tour annule aussi un changement de chapitre encore en attente
     commandes(false); c.fenetre.getSelection()?.removeAllRanges();
     if (sens && limite(c, sens)) {
@@ -232,7 +234,7 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
     if (!courant || document.getElementById("feuille") || x.altKey || x.metaKey || x.ctrlKey || x.target.matches?.("input,textarea,button")) return;
     const sens = ({ ArrowRight: 1, ArrowLeft: -1, PageDown: 1, PageUp: -1, " ": 1 })[x.key];
     if (sens) { x.preventDefault(); tourner(sens); }
-    if (x.key === "Escape") commandes($("outils").hidden);
+    if (x.key === "Escape" && enquete) enquete.clore(false); else if (x.key === "Escape") commandes($("outils").hidden);
   }
   async function suivre(n) {
     const { chemin, ancre } = n.lien, i = livre.chapitres.findIndex(c => c.chemin === chemin);
@@ -369,7 +371,27 @@ export function lecteur({ ctx, livre, etat, sauver, options: o, cible, passages,
       if (!mort) await aller(cible ? { ...ici, fin: cible.fin, ancre: cible.ancre, vedette: cible.vedette } : ici);
     } catch (x) { if (!mort) { message(x.message); commandes(true); } }
   }
-  return { demarrer, quitter, recomposer, surligner, repere, temporaire, livre,
+  /** Chercher dans le livre sans perdre sa place : tant que la barre est ouverte, rien n'en est écrit. */
+  function trouveur(clore, demander) {
+    if (!courant) return null;
+    vertical(courant); const depart = { ...ici }; let liste = [], vu = null, bouge = false; commandes(false);
+    const apres = (a, b) => a.chapitre - b.chapitre || a.debut - b.debut;
+    const marquer = () => { for (const c of cadres.values()) if (c.corps) { c.surligner("trouve", liste.filter(p => p.chapitre === c.i)); c.surligner("ici", vu?.chapitre === c.i ? [vu] : []); } };
+    enquete = { clore, marquer };
+    return {
+      async chercher(q) { const o = q.trim() ? await demander(q) : { positions: [] }; if (!o || !enquete) return null; const p = o.positions; liste = []; vu = null; for (let k = 0; k < p.length; k += 6) if (!passes.has(p[k])) liste.push({ chapitre: p[k], debut: p[k + 1], fin: p[k + 2] }); liste.sort(apres); marquer(); return { n: liste.length, incomplet: o.incomplet }; },
+      premier: () => Math.max(0, liste.findIndex(p => apres(p, ici) >= 0)),
+      aller(i) {
+        vu = liste[i]; bouge = true; const c = courant, r = c.i === vu.chapitre && !o.vertical && c.trouverRect(vu.debut);
+        if (r && r.left >= -1 && r.left < c.largeur - 1) marquer(); else aller({ chapitre: vu.chapitre, debut: vu.debut });
+      },
+      fin(rester) {
+        const e = enquete; liste = []; vu = null; e.marquer(); if (rester == null) return;      // on part ailleurs : la place gardée reste la première
+        enquete = null; if (!rester) { if (bouge) aller(depart); } else { if (bouge) retours.push(depart); garder(); }
+      },
+    };
+  }
+  return { demarrer, quitter, trouveur, recomposer, surligner, repere, temporaire, livre,
     choisir() { if (selection) { choisir(selection); courant.fenetre.getSelection()?.removeAllRanges(); } },
     revenir() { if (retours.length) aller(retours.pop()); },
     table() {

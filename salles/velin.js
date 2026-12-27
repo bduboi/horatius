@@ -3,6 +3,8 @@ import { lire, poser, oter, cles } from "../commun/coffre.js";
 import { e, brut, P, leg, rep, cmd, agir, lig, lien, prefs, garderPrefs, ecrit, bref, cle, neuve, vedette, mots } from "../commun/outils.js";
 import { defauts, ecran, lecteur, reglages } from "./velin-lecture.js";
 import { emploisDe, recherches } from "./velin-chercher.js";
+import { requete } from "./velin-recherche.js";
+import { dossiers, nom } from "./velin-dossiers.js";
 
 let ctx, livres = [], recherche, lecture, selection, ouvrier, numero = 0, tri = "En cours", filtre = "", suppression = null;
 let options = { ...defauts }, choix, coords, erreur = "";
@@ -12,17 +14,6 @@ const $ = id => document.getElementById("v-" + id);
 const trier = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true });
 /** Le livre que l'on est en train de lire : le dernier ouvert, tant qu'il n'est pas marqué lu. */
 const enCours = () => livres.filter(l => l.etat.date && !l.etat.lu).sort((a, b) => b.etat.date - a.etat.date)[0];
-function comparer(a, b) {
-  if (tri === "Auteur") {
-    const d = trier(a.auteur, b.auteur); if (d) return d;
-  }
-  if (tri !== "Titre") {
-    const d = trier(a.serie || a.titre, b.serie || b.titre);
-    if (d) return d;
-    if (a.serie && b.serie && a.tome !== b.tome) return a.tome - b.tome;
-  }
-  return trier(a.titre, b.titre);
-}
 function probleme(x) {
   erreur = x.name === "QuotaExceededError" ? "La place manque sur l’appareil." : x.message;
   if ($("etat")) $("etat").textContent = erreur;
@@ -87,14 +78,14 @@ export function place(ancre, vedette = 0) {
   for (const l of livres) { const i = l.chapitres.findIndex(c => c.chemin.split("/").at(-1) === fichier); if (i >= 0) return `velin/lire/${l.id}/@${i}.${a}.${vedette}`; }
   return "";
 }
-export async function ajouter(fichier) {
+export async function ajouter(fichier, fiche) {
   if (fichier.size > 256 * 1024 ** 2) throw new Error("Fichier EPUB trop volumineux.");
   const empreinte = await crypto.subtle.digest("SHA-256", await fichier.arrayBuffer());
   const id = Array.from(new Uint8Array(empreinte), x => x.toString(16).padStart(2, "0")).join("");
   const present = await lire("livres", id);
-  if (present) return present.titre;
+  if (present) { if (fiche) await poser("livres", id, { ...present, calibre: fiche.calibre }); return present.titre; }
   const livre = await demander("verifier", { fichier });
-  await poser("livres", id, { ...livre, id, fichier, ajout: Date.now() });
+  await poser("livres", id, { ...livre, ...fiche, id, fichier, ajout: Date.now() });
   return livre.titre;
 }
 /** Retire un livre et son index ; les passages et la place de lecture restent au carnet. */
@@ -122,7 +113,7 @@ async function ouvrir(contexte) {
     } catch {}
     return l;
   }));
-  livres.sort(comparer);
+  livres.sort((a, b) => trier(a.titre, b.titre));
   for (const [id, url] of couvertures) if (!trouver(id)) { URL.revokeObjectURL(url); couvertures.delete(id); }
   recherche = recherches({ ctx, livres, choix, couverture, avance, demander, enregistrer: () => poser("carnet", "velin-recherche", choix).catch(probleme) });
   Object.assign(actes, recherche.actes);
@@ -130,9 +121,49 @@ async function ouvrir(contexte) {
     lancerOuvrier();
     ouvrier.postMessage({ action: "indexer", ids: livres.map(l => l.id) });
   }
+  if (globalThis.Mac && !suivies) { suivies = true; suivreCouvertures().catch(console.warn); }
   return !!livres.length;
 }
 const depot = () => '<label class="lig">Ajouter des livres<input type="file" multiple hidden data-depot></label><p class="leg" id="avis" role="status"></p>';
+// ————— La bibliothèque Calibre, sur le Mac seulement : l'application la lit, ne la change jamais, et copie ici le livre choisi.
+let calibre = [], quete = "", combien = 60, triCalibre = "Derniers";
+const vignetteCalibre = c => c.image ? `<img alt="" loading="lazy" src="calibre/couverture/${+c.id}">` : `<span class="v-sans" aria-hidden="true">${e(bref(c.titre, 42))}</span>`;
+const pris = c => livres.find(l => l.calibre === c.id) ?? livres.find(l => nom(l.titre) === nom(c.titre) && nom(l.auteur) === nom(c.auteur));
+function rangCalibre(c) {
+  const la = pris(c), sous = [c.auteur, serie(c)].filter(Boolean), dedans = vignetteCalibre(c) + `<span>${e(c.titre)}${sous.map(s => "<small>" + e(s) + "</small>").join("")}</span>`;
+  return `<div class="v-rangee" id="v-c${+c.id}">` + (la ? `<a class="v-livre" href="#velin/lire/${brut(la.id)}">${dedans}</a><a class="cmd oui" href="#velin/lire/${brut(la.id)}">Lire</a>` : `<button class="v-livre" data-acte="vPrendre" data-arg="${+c.id}">${dedans}</button>` + cmd("Prendre", "vPrendre", c.id)) + "</div>";
+}
+function rayonCalibre() {
+  const menu = `<div class="genres">${["Derniers", "Auteur", "Série"].map(t => `<button class="cmd ${triCalibre === t ? "oui" : ""}" aria-pressed="${triCalibre === t}" data-acte="vTriCalibre" data-arg="${t}">${t === "Derniers" ? "Derniers ajoutés" : t}</button>`).join("")}</div>`;
+  if (!nom(quete) && triCalibre !== "Derniers") { const g = genreDe(triCalibre), l = dossiers(calibre, g); return menu + leg(l.length.toLocaleString("fr-FR") + (g === "auteur" ? " auteurs" : " séries")) + l.map(d => rangDossier(d, "velin/calibre/" + g, vignetteCalibre(d.livres[0]))).join(""); }
+  const m = nom(quete).split(" ").filter(Boolean), l = calibre.filter(c => m.every(x => c.cle.includes(x)));
+  return (m.length ? "" : menu) + leg(combienDe(l.length)) + l.slice(0, combien).map(rangCalibre).join("") + (l.length > combien ? agir("Voir la suite", "vSuite") : "");
+}
+async function vueCalibre(arg) {
+  if (!globalThis.Mac) return absent();
+  const r = await fetch("calibre/liste.json"); if (!r.ok) return "<h1>Calibre</h1>" + P("La bibliothèque Calibre est introuvable sur ce Mac.");
+  calibre = (await r.json()).map(c => ({ ...c, cle: nom([c.titre, c.auteur, c.serie].join(" ")) }));
+  if (arg) { const [genre, cle] = arg.split("/"), d = dossierDe(calibre, genre, cle); return d ? `<h1>${e(d.nom)}</h1>` + leg(combienDe(d.livres.length)) + '<p class="leg" role="status" id="v-etat"></p>' + d.livres.map(rangCalibre).join("") : P("Rien ici."); }
+  return `<h1>Calibre</h1><div class="champ"><input id="v-quete" type="text" aria-label="Chercher dans Calibre" placeholder="Titre, auteur, série" value="${brut(quete)}"></div><p class="leg" role="status" id="v-etat"></p><div id="v-calibre">${rayonCalibre()}</div>`;
+}
+/** La couverture de Calibre, à une taille qui convient à l'écran ; rien s'il n'en a pas. */
+const image = id => fetch("calibre/grande/" + id).then(r => r.ok ? r.blob() : null, () => null);
+/** Une couverture changée dans Calibre change ici aussi, au lancement suivant. */
+let suivies = false;
+async function suivreCouvertures() {
+  let neuves = 0;
+  for (const l of livres.filter(l => l.calibre)) { const b = await image(l.calibre); if (!b?.size || b.size === l.couverture?.size) continue; const { etat, ...garde } = l; await poser("livres", l.id, { ...garde, couverture: b }); l.couverture = b; URL.revokeObjectURL(couvertures.get(l.id)); couvertures.delete(l.id); neuves++; }
+  if (neuves && /^(livres|details)$/.test(ctx.route().vue) && ctx.route().salle === "velin") ctx.rendre(true);
+}
+async function prendre(id) {
+  const c = calibre.find(c => c.id === +id), rang = $("c" + +id); if (!c || rang?.dataset.va) return;
+  if (rang) { rang.dataset.va = "1"; rang.lastElementChild.textContent = "Un instant…"; } if ($("etat")) $("etat").textContent = "";
+  try {
+    const [r, couv] = await Promise.all([fetch("calibre/livre/" + c.id), image(c.id)]); if (!r.ok) throw new Error("Calibre n’a pas donné ce fichier.");
+    await ajouter(new File([await r.blob()], c.id + ".epub"), { calibre: c.id, titre: c.titre, auteur: c.auteur, serie: c.serie, tome: c.serie ? c.tome : 0, ...(couv?.size ? { couverture: couv } : {}) }); await ouvrir(ctx);
+  } catch (x) { if ($("etat")) $("etat").textContent = "« " + c.titre + " » n’a pas pu être pris. " + x.message; }
+  const ici = $("c" + c.id); if (ici) ici.outerHTML = rangCalibre(c);
+}
 const serie = l => [l.serie, l.serie && l.tome ? "tome " + l.tome : ""].filter(Boolean).join(" · ");
 const etape = l => l.etat.lu ? "Lu" : l.etat.place ? (l.etat.pourcent ?? 0) + " %" : "";
 function reste(l) {
@@ -147,14 +178,23 @@ function rangee(l) {
     <a class="cmd" aria-label="Détails de ${brut(l.titre)}" href="#details/${brut(l.id)}">Détails</a></div>`;
 }
 function rayons() {
-  const liste = livres.filter(l => cle([l.titre, l.auteur, l.serie].join(" ")).includes(cle(filtre)));
+  const liste = livres.filter(l => nom([l.titre, l.auteur, l.serie].join(" ")).includes(nom(filtre)));
   const l = !filtre && tri === "En cours" && enCours(); if (l) return `<a class="v-encours" href="#lire/${brut(l.id)}">${couverture(l)}<h2>${e(l.titre)}</h2>${leg(l.auteur)}<p><em>Reprendre</em></p>${leg([etape(l), reste(l)].filter(Boolean).join(" · "))}</a><p class="v-encours"><a class="cmd leg" href="#details/${brut(l.id)}">Détails</a></p>`;
-  return liste.sort(comparer).map(l => rangee(l)).join("");
+  if (!filtre && /^(Auteur|Série)$/.test(tri)) { const g = genreDe(tri); return dossiers(livres, g).map(d => rangDossier(d, "rayon/" + g, couverture(d.livres[0]))).join(""); }
+  return liste.map(l => rangee(l)).join("");
+}
+const genreDe = t => t === "Auteur" ? "auteur" : "serie", combienDe = n => n.toLocaleString("fr-FR") + (n > 1 ? " livres" : " livre");
+/** Un auteur ou une série : on y entre pour voir ses livres. */
+const rangDossier = (d, ou, image) => `<a class="v-rangee v-dossier" href="#${brut(encodeURI(ou + "/" + (d.cle || "-")))}"><span class="v-livre">${image}<span>${e(d.nom)}<small>${combienDe(d.livres.length)}</small></span></span><b>›</b></a>`;
+const dossierDe = (liste, genre, cle) => dossiers(liste, genre).find(d => d.cle === (cle === "-" ? "" : cle));
+function rayon(arg) {
+  const [genre, cle] = arg.split("/"), d = dossierDe(livres, genre, cle);
+  return d ? `<h1>${e(d.nom)}</h1>` + leg(combienDe(d.livres.length)) + d.livres.map(l => rangee(l)).join("") : P("Rien ici.") + lig("Livres", "livres");
 }
 function bibliotheque() {
-  const ici = tri === "En cours" && !enCours() ? "Titre" : tri, menu = [...(enCours() ? ["En cours"] : []), "Titre", "Auteur", "Série"].map(t => `<button class="cmd ${ici === t ? "oui" : ""}" aria-pressed="${ici === t}" data-acte="vTri" data-arg="${t}">${t}</button>`).join("");
+  const ici = tri === "En cours" && !enCours() ? "Titre" : tri, menu = [...(enCours() ? ["En cours"] : []), "Titre", "Auteur", "Série"].map(t => `<button class="cmd ${ici === t ? "oui" : ""}" aria-pressed="${ici === t}" data-acte="vTri" data-arg="${t}">${t}</button>`).join("") + (globalThis.Mac ? '<a class="cmd" href="#calibre">Calibre</a>' : "");
   return "<h1>Livres</h1>" + (livres.length ? `<div class="champ"><input id="v-filtre" type="text" aria-label="Filtrer les livres" placeholder="Titre, auteur, série" value="${brut(filtre)}"></div><div class="genres">${menu}</div>
-    <div id="v-rayons">${rayons()}</div><p class="leg esp" role="status" id="v-index">${e(avance())}</p>` : "") + depot() + (erreur ? leg(erreur) : "");
+    <div id="v-rayons">${rayons()}</div><p class="leg esp" role="status" id="v-index">${e(avance())}</p>` : "") + (globalThis.Mac && !livres.length ? lig("Prendre dans Calibre", "calibre") : "") + depot() + (erreur ? leg(erreur) : "");
 }
 function details(id) {
   const l = trouver(id); if (!l) return absent();
@@ -227,6 +267,7 @@ function apres(r) {
   session.demarrer();
 }
 const actes = {
+  vPrendre: prendre, vTriCalibre(t) { triCalibre = t; combien = 60; $("calibre").innerHTML = ctx.liens(rayonCalibre()); }, vSuite() { combien += 60; $("calibre").innerHTML = rayonCalibre(); },
   vTri(t) { tri = t; poser("carnet", "velin-tri", tri); ctx.rendre(true); },
   async vLu(id) { const l = trouver(id); l.etat.lu = !l.etat.lu; await sauvegarder(l); ctx.rendre(true); },
   vRetrait(id) { suppression = id; ctx.rendre(true); },
@@ -283,10 +324,17 @@ const salle = {
     return l ? "En cours : " + l.titre : livres.length ? livres.length + (livres.length > 1 ? " livres" : " livre") : "";
   },
   ouvrir, ajouter, retirer, emplois, place, actes, apres,
-  entrer() { suppression = null; options.blanc = prefs.blanc; },
-  vues: { livres: bibliotheque, details, passages, lire: ouvrirLivre, chercher: arg => livres.length ? recherche.vue(arg) : depot() },
+  trouveur(clore) {
+    const l = lecture?.livre; return l ? lecture.trouveur(clore, async q => {
+      const conditions = requete("« " + q.replace(/[«»"“”*]/g, " ") + " »").map(c => ({ ...c, prefixe: true })); if (!conditions.length) return { positions: [] };
+      const b = await demander("chercher", { groupes: [[l.id]], conditions }); return b && { positions: b[0].livres[0].positions, incomplet: b[0].incomplets > 0 };
+    }) : null;
+  },
+  entrer(r) { suppression = null; if (r?.vue !== "calibre") { quete = ""; combien = 60; } options.blanc = prefs.blanc; },
+  vues: { livres: bibliotheque, rayon, details, passages, calibre: vueCalibre, lire: ouvrirLivre, chercher: arg => livres.length ? recherche.vue(arg) : depot() },
   saisie(b) {
     if (b.id === "v-filtre") { filtre = b.value; $("rayons").innerHTML = ctx.liens(rayons()); }
+    else if (b.id === "v-quete") { quete = b.value; combien = 60; $("calibre").innerHTML = rayonCalibre(); }
     else if (b.dataset.mesure) {
       const k = b.dataset.mesure; options[k] = +b.value;
       b.nextElementSibling.textContent = k === "interligne" ? (options[k] / 100).toLocaleString("fr-FR") : options[k]; changerOption(false);
