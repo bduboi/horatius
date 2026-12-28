@@ -181,7 +181,7 @@ export default {
     ctx = c; const o = {}; for (const k of ["ieurre", "grevisse", "brunot"]) o[k] = await lire("ouvrages", k);
     if (!o.ieurre && ctx.libre) o.ieurre = new Uint8Array(await (await fetch("libre.db")).arrayBuffer());
     if (!o.ieurre) { db = null; return false; }
-    await moteur(); db?.fermer(); db = new Bibliotheque(o); carnet = await ecrit("ieurre", carnet); return true;
+    await moteur(); db?.fermer(); db = new Bibliotheque(o); carnet = { gardes: [], vus: [], ...(await ecrit("ieurre", carnet)) }; return true;
   },
   vues, apres(r) { if (r.vue === "ouvrage") requestAnimationFrame(() => { const m = document.querySelector("mark.choisi"); if (m && !scrollY && m.getBoundingClientRect().bottom > innerHeight * .8) m.scrollIntoView({ block: "center" }); }); },
   entrer() { marge = { genre: "", rang: 0 }; },
