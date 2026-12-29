@@ -208,6 +208,44 @@ export class Dictionnaire {
     return (await this.lire("SELECT rowid FROM plein WHERE citations MATCH ?", [expression(termes(nom))])).map(r => r[0]);
   }
 
+  // Les mots que le Littré n'a pas : Rey d'abord, puis le Wiktionnaire (outils/lacunes), qui n'a que ces mots-là.
+  async paquet(n) {
+    this.paquets ??= new Map();
+    if (!this.paquets.has(n)) { if (this.paquets.size > 12) this.paquets.clear(); const [r] = await this.savant.lireDans("complement", "SELECT contenu FROM paquet WHERE n=?", [n]); this.paquets.set(n, r ? await this.savant.deplier(r[0]) : []); }
+    return this.paquets.get(n);
+  }
+  async lacunes(q, debut = false, limite = 12) {
+    if (!q || !this.presente("complement")) return [];
+    return await facultatif(async () => {
+      const lire = (s, v) => this.savant.lireDans("complement", s, v), exact = c => lire("SELECT id FROM lacune WHERE cle=? UNION SELECT id FROM variante WHERE cle=?", [c, c]);
+      let ids = [];
+      if (debut) ids = await lire("SELECT id FROM lacune WHERE cle>? AND cle<? ORDER BY cle LIMIT ?", [q, q + "\uffff", limite]);
+      else {
+        ids = await exact(q);
+        if (!ids.length && /[sx]$/.test(q)) ids = await exact(q.slice(0, -1));
+        // Un verbe conjugué : le radical, puis l'infinitif.
+        if (!ids.length) { const m = /^(.{2,}?)(?:e|es|ent|ons|ez|a|as|ai|at|ait|ais|aient|ions|iez|ant|ante|antes|ants|ee|ees|er(?:a|ai|as|ait|ais|aient|ont|ons|ez|ions|iez)|erent|asse|assent|ames|ates)$/.exec(q); if (m) for (const c of [m[1] + "er", m[1].replace(/e$/, "") + "er"]) { ids = (await lire("SELECT id FROM lacune WHERE cle=?", [c])); if (ids.length) break; } }
+      }
+      const l = [];
+      for (const [id] of ids) { const x = (await this.paquet(id >> 5))[id & 31]; if (x) l.push({ id, terme: x[0], cle: cle(x[0]), natures: x[1], nature: [...new Set(x[1].map(n => n.n))].join(" ; "), apercu: x[1][0].s[0][0] }); }
+      return l;
+    }) ?? [];
+  }
+  async reySeul(q) {
+    if (!q || !this.presente("rey")) return [];
+    return await facultatif(async () => Promise.all((await this.savant.lireDans("rey", "SELECT id,titre,contenu,ancre FROM article WHERE cle=? ORDER BY id", [q])).map(async ([id, t, o, ancre]) => {
+      const { blocs } = decoder(await this.savant.deplier(o)), terme = t.split(/[ ,(]/)[0].toLowerCase();
+      return { id, terme, titre: t, ancre, blocs, bloc: -1, apercu: bref(blocs.find(b => b.k !== "r")?.t ?? "") };
+    }))) ?? [];
+  }
+  /** Rien si le Littré a le mot ; sinon ce qu'en disent Rey, puis le Wiktionnaire. */
+  async absent(mot) {
+    if (!valide(mot)) return null;
+    const q = cle(mot); if ((await this.exact(mot)).length) return null;
+    const wikt = await this.lacunes(q), rey = await this.reySeul(q), r = rey.length || !wikt.length ? rey : await this.reySeul(wikt[0].cle);
+    return r.length || wikt.length ? { cle: q, terme: wikt.find(w => w.cle === q)?.terme ?? wikt[0]?.terme ?? r[0].terme, nature: wikt[0]?.nature ?? "", rey: r, wikt } : null;
+  }
+
   // Les trois demandes simultanées de la feuille partagent la même décompression.
   fiche(mot) {
     if (this.mot !== mot) {
@@ -219,7 +257,11 @@ export class Dictionnaire {
   async sens(mot) {
     if (!valide(mot)) return null;
     const a = await this.fiche(mot);
-    if (!a || !(a.sens || a.apercu)) return null;
+    if (!a) {
+      const x = await this.absent(mot); if (!x) return null;
+      return { source: x.rey.length ? "Rey" : "Wiktionnaire", titre: bref(x.terme), nature: bref(x.nature), pron: "", texte: x.rey[0]?.apercu || bref(x.wikt[0].apercu), chemin: "littre/absent/" + x.cle };
+    }
+    if (!(a.sens || a.apercu)) return null;
     return { id: a.id, source: "Littré", titre: bref(a.terme), nature: bref(a.nature), pron: bref(a.pron.split(";")[0].trim()),
       texte: bref(a.sens || a.apercu), chemin: "littre/article/" + a.id };
   }

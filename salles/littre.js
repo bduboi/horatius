@@ -1,11 +1,11 @@
 // Littré, les mots. Les ouvrages restent dans le coffre, les choix du lecteur dans le carnet.
 import { e, brut, P, leg, rep, it, cmd, agir, lig, lien, ecrit, ecrire, dateLongue, jourDe, vedette } from "../commun/outils.js";
 import { battre } from "../commun/paquet.js";
-import { Dictionnaire, joindre, complet, siecle } from "./littre-base.js";
+import { Dictionnaire, joindre, complet, siecle, cle } from "./littre-base.js";
 import { Repertoire, code, filtre, parcours, capitale, titre as titreGroupe, periode, periodes, themes, usages,
   dateMot, selection, echeances, revision, verdict } from "./littre-parcours.js";
 import { titre, mot, rang, ligne, texte, complements, sommaire, passages, frise, recit, apercu, dates, decouverte,
-  texteRey, reconnu } from "./littre-texte.js";
+  texteRey, reconnu, pageAbsent, ligneAbsent, ailleursEnLigne } from "./littre-texte.js";
 
 let ctx, db, index, carnet, date = new Date(), hasard, erreur = "", session, tour = 0;
 let requete = "", mode = "mots", limite = 60, attente, recherche = 0, onglet = "favoris", effacement = false;
@@ -90,9 +90,17 @@ async function resultats(q, type, max, caduc) {
     return lig("Explorer", "explorer") + (carnet.vus.length ? rep("Vus récemment", "esp") +
       lignes(await db.entrees(carnet.vus.slice(0, 8))) + rang(lien("Tout voir  ›", "carnet/vus")) : "");
   }
-  const r = await db.chercher(q, type, max, caduc);
+  const [r, x] = await Promise.all([db.chercher(q, type, max, caduc), type === "mots" ? db.absent(q) : null]);
+  // Le Littré d'abord ; après lui seulement, les mots qu'il n'a pas.
+  const suite = type === "mots" && !r.suite && !/[*?]/.test(q) && q.trim().length > 2 ? (await db.lacunes(cle(q), true)).filter(w => !x?.wikt.some(y => y.id === w.id)) : [];
+  if (caduc()) return "";
+  const absents = (x ? rep(x.rey.length ? "Absent du Littré · Rey" : "Absent du Littré · Wiktionnaire") + ligneAbsent(x) : ""), autres = suite.length ? rep("Absents du Littré", "esp") + suite.map(ligneAbsent).join("") : "";
+  if (absents || (r.correction && autres)) return absents + autres + (r.lignes.length ? leg("Dans le Littré, vouliez-vous dire…") + lignes(r.lignes) : "");
   return (!r.lignes.length ? leg("Aucun résultat.") : r.correction ? leg("Vouliez-vous dire…") : "") +
-    lignes(r.lignes) + (r.suite ? cmd("Voir la suite", "plus") : "");
+    lignes(r.lignes) + (r.suite ? cmd("Voir la suite", "plus") : "") + autres;
+}
+async function absent(arg) {
+  const x = await db.absent(decodeURIComponent(arg)); return x ? pageAbsent(x) + ctx.imprimeur(false) : rien();
 }
 async function chercher() {
   const n = recherche;
@@ -131,7 +139,7 @@ async function article(arg) {
     actions(a.id) + (autres.length ? rep("Homonymes", "esp") + rang(autres.map(x => lien(joindre(x.numero, x.nature || x.terme), "article/" + x.id)).join("")) : "") +
     `<div class="l-outils">${cmd("Sommaire", "sommaire")}${cmd("Chercher", "dansArticle")}<button class="cmd" id="l-reprendre" data-acte="reprendre" hidden>Reprendre</button>` +
     `<button class="cmd" data-acte="citations" aria-pressed="${carnet.citations}">Citations</button></div>` +
-    texte(a.blocs, carnet, a.rey, a.id) + complements(a) + lig("Un mot à travers le temps", "temps/" + a.id) + renvois +
+    texte(a.blocs, carnet, a.rey, a.id) + complements(a) + ailleursEnLigne(mot(a)) + lig("Un mot à travers le temps", "temps/" + a.id) + renvois +
     rang(cmd("Partager l’article", "partagerArticle") + cmd("Début", "saut", "debut")) +
     `<div class="tete l-voisins">${avant ? lien("‹  " + avant.titre, "article/" + avant.id) : "<span></span>"}${apres ? lien(apres.titre + "  ›", "article/" + apres.id) : ""}</div></article>`;
 }
@@ -415,7 +423,7 @@ function toucher(x) {
     break;
   }
 }
-const vues = { aujourdhui, chercher, carnet: listeCarnet, article, temps, comparer, notice, ancien, explorer,
+const vues = { aujourdhui, chercher, carnet: listeCarnet, article, absent, temps, comparer, notice, ancien, explorer,
   periodes: epoques, domaines: () => liste("domaine"), origines: () => liste("langue"), ecrivains, doublets, groupe, parcourir, seance,
   bloch: article, richelet: article, rey: article, etymologie: article };
 // La maison rend le défilement. Rétablir d’abord la hauteur de la page

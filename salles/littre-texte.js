@@ -98,6 +98,19 @@ export function complements({ id, bloch, rey, richelet }) {
   if (richelet) h += rubrique("Richelet · 1680", richelet.texte, 'id="l-richelet"', passage(richelet.texte));
   return h;
 }
+/** Le TLFi et l'Académie se consultent chez eux : leurs textes ne sont pas repris ici. */
+export const ailleursEnLigne = (m, ouvert = false) => rubrique("Autres dictionnaires", ouvert ? "" : "TLFi et Académie, au CNRTL", 'id="l-ailleurs"', [["Trésor de la langue française", ""], ["Académie française", "academie9/"]].map(([n, d]) =>
+  `<a class="lig" target="_blank" rel="noopener" href="https://www.cnrtl.fr/definition/${d}${brut(encodeURIComponent(m.toLowerCase()))}">${e(n)}<small>En ligne, cnrtl.fr</small></a>`).join(""), ouvert);
+const sensWikt = ([t, usage, exemples], i, n) => `<p class="l-texte">${n > 1 ? `<strong class="l-accent">${i + 1}  </strong>` : ""}${usage ? `<em>${e(usage)}</em> · ` : ""}${e(t)}</p>` +
+  exemples.map(([c, r]) => `<div class="l-citation"><p class="l-texte"><em>${e(c)}</em></p>${r ? leg(r) : ""}</div>`).join("");
+/** Un mot absent du Littré. */
+export function pageAbsent(x) {
+  const wikt = x.wikt.map(w => (w.terme !== x.terme || x.wikt.length > 1 ? `<h2>${e(w.terme)}</h2>` : "") + w.natures.map(n => leg(joindre(n.n, n.d)) + n.s.map((s, i) => sensWikt(s, i, n.s.length)).join("") +
+    (n.y ? leg("Synonymes : " + n.y.join(", ")) : "") + (n.e ? rep("Étymologie", "esp") + passage(n.e) : "")).join("")).join("");
+  return `<article id="l-absent">` + titre(x.terme) + leg("Ce mot n’est pas dans le Littré.") + x.rey.map(r => rep("Rey", "esp") + texteRey(r)).join("") +
+    (wikt ? rep("Wiktionnaire", "esp") + wikt : "") + ailleursEnLigne(x.terme, true) + "</article>";
+}
+export const ligneAbsent = x => `<a class="lig l-ligne" href="#absent/${brut(encodeURIComponent(x.cle))}">${e(x.terme)} <em class="leg">${e(x.nature ?? "")}</em><small class="deux">${e(x.rey?.[0]?.apercu || x.apercu || x.wikt[0].apercu)}</small></a>`;
 export function sommaire(a) {
   return `<div class="tete"><h2>Sommaire</h2>${cmd("Fermer", "fermer")}</div>` +
     rang(cmd("Début", "saut", "debut") + a.blocs.filter(b => b.k === "r").map(b => cmd(b.t, "saut", b.i)).join("") +

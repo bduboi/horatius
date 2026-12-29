@@ -6,7 +6,7 @@ import * as trouver from "./commun/trouver.js";
 import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
 import { mention, libre, morceaux, joints, couleur } from "./edition.js";
 const salles = { horatius, littre, velin, ieurre }, page = document.getElementById("page"), racine = document.documentElement, prete = {};
-const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau" };
+const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", complement: "Wiktionnaire", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau" };
 const petites = ["ieurre", "grevisse", "brunot"];     // tenues en mémoire ; les autres sont lues page à page
 const telephone = globalThis.Telephone;      // l'application Android (outils/horatius) ; absent partout ailleurs
 const mac = globalThis.Mac;      // l'application du Mac (outils/horatius-mac), de même
@@ -108,8 +108,8 @@ async function consulter(texte, { auteur = "", livre = "", retour = "" } = {}) {
   // Chaque ligne dit de quel ouvrage elle vient (à gauche) et dans quelle salle elle mène (à droite), à la couleur de cette salle.
   const vers = l => { const s = salles[l.chemin.split("/")[0]]; return { nom: s.nom, teinte: prefs.blanc ? s.accentClair : s.accent }; };
   f.children[2].innerHTML = L.map(l => l.propre && prete.ieurre ? { ...l, chemin: l.propre } : l).map(l => [l, vers(l)]).map(([l, s]) => `<a class="lig" style="--accent:${s.teinte}" href="#${brut(encodeURI(l.chemin))}"><span class="rep">${e(l.nom)}${l.source && l.source !== s.nom ? `<i>${e(l.source)}</i>` : ""}<b>${e(s.nom)}  ›</b></span><span class="deux">${e(l.texte)}</span></a>`).join("") || leg("Aucune entrée.");
-  const retenu = !long && a && await sur(() => littre.estRetenu(a.id));
-  const bas = (long || a ? retenu ? leg("Retenu") : cmd("Retenir", "retenir", JSON.stringify({ id: a?.id, tour: long ? mot : "", source: [livre, auteur].filter(Boolean).join(" · ") })) : "") + (retour ? cmd("Revenir à la phrase", retour) : ""); if (bas) f.insertAdjacentHTML("beforeend", `<div class="rang">${bas}</div>`);
+  const retenu = !long && a?.id && await sur(() => littre.estRetenu(a.id));
+  const bas = (long || a ? retenu ? leg("Retenu") : cmd("Retenir", "retenir", JSON.stringify({ id: a?.id, tour: long || !a?.id ? mot : "", source: [livre, auteur].filter(Boolean).join(" · ") })) : "") + (retour ? cmd("Revenir à la phrase", retour) : ""); if (bas) f.insertAdjacentHTML("beforeend", `<div class="rang">${bas}</div>`);
 }
 // Une sélection fait paraître une pastille ; le menu d'iOS garde sa place au-dessus.
 document.addEventListener("selectionchange", () => { const s = getSelection(), t = s?.toString().trim() ?? "", p = document.getElementById("pilule"), n = s?.anchorNode; const oui = t && t.length <= 80 && !t.includes("\n") && page.contains(n);
@@ -126,7 +126,7 @@ async function apropos(s) {
     + `<div class="rang">${cmd("Réduire", "corps", -1) + cmd("Agrandir", "corps", 1)}</div>` + (await s.reglages?.() ?? "") + (scelles ? rep("Édition", "esp") + agir("Entrer une phrase", "phrase") + (edition?.livres ? agir("Choisir les livres de Vélin", "offreLivres") : "") : "") + rep("Ouvrages", "esp") + depot() + rep("Sauvegarde", "esp")
     + leg("Carnets, passages et places de lecture, dans un fichier à garder ailleurs. Les livres n’y sont pas.") + agir("Enregistrer une sauvegarde", "sauver") + `<label class="lig">Reprendre une sauvegarde<input type="file" hidden data-reprise></label>` + rep("Sources", "esp")
     + [...(s.sources?.() ?? []), "Émile Littré, Dictionnaire de la langue française, 1873–1877."].map(x => P(x, "moins")).join("")
-    + rep("Licences", "esp") + leg("XMLittré, François Gannaz, littre.org. Extraction, classement et index sous CC BY-SA 3.0 · creativecommons.org/licenses/by-sa/3.0/") + leg("Formes de Morphalou 3, ATILF-CNRS, LGPL-LR.")
+    + rep("Licences", "esp") + leg("XMLittré, François Gannaz, littre.org. Extraction, classement et index sous CC BY-SA 3.0 · creativecommons.org/licenses/by-sa/3.0/") + leg("Formes de Morphalou 3, ATILF-CNRS, LGPL-LR.") + leg("Mots absents du Littré : contributeurs du Wiktionnaire, fr.wiktionary.org, extraits par Wiktextract (kaikki.org). Sélection et abrègement sous CC BY-SA 4.0 · creativecommons.org/licenses/by-sa/4.0/")
     + leg("SQLite, domaine public ; son portage pour le web, Apache 2.0.") + agir("Myia Didot · OFL", "licence", "MyiaDidot-OFL.txt") + agir("Garamond Pléiade · OFL", "licence", "GaramondPleiade-OFL.txt") + (licence ? leg(licence) : "") + imprimeur();
 }
 /** Quel ouvrage est-ce ? La première page de la base décide, non le nom du fichier. */
@@ -136,7 +136,7 @@ async function reconnaitre(f) {
   if ((v.getUint16(16) === 1 ? 65536 : v.getUint16(16)) * v.getUint32(28) !== f.size) return "incomplet";
   if (tables("entree") && tables("inverse")) return t.includes("fts4") ? null : "littre";
   if (tables("document") && tables("question")) return "ieurre"; if (tables("paragraphe") && tables("plan")) return tables("subdivision") ? "grevisse" : "brunot";
-  if (tables("vedette") && tables("alias")) return "richelet"; if (tables("article") && tables("lien")) return "rey"; if (tables("article") && tables("renvoi")) return "bloch"; return null;
+  if (tables("lacune")) return "complement"; if (tables("vedette") && tables("alias")) return "richelet"; if (tables("article") && tables("lien")) return "rey"; if (tables("article") && tables("renvoi")) return "bloch"; return null;
 }
 const en64 = f => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result.split(",")[1] ?? ""); l.onerror = () => non(l.error); l.readAsDataURL(f); });
 async function partagerAndroid(texte, f) {
@@ -271,7 +271,7 @@ async function demarrer() {
     racine.classList.remove("installer");
     // Une panne d'accès n'est pas une absence : ne reprendre le dictionnaire que si le rangement répond qu'il ne l'a pas.
     let la; try { la = await savant.presentes(); } catch (x) { console.warn(x); page.innerHTML = `<h1 class="esp">Horatius</h1>` + P(x.message) + leg("Rien n’est perdu. Fermez l’autre fenêtre, puis réessayez.") + cmd("Réessayer", "recharger"); return; }
-    for (const [n, source] of [["littre", morceaux], ["richelet", ["richelet.db"]]]) if (morceaux.length && !la.includes(n)) { page.innerHTML = `<h1 class="esp">Littré</h1>` + leg("Le dictionnaire se range dans l’appareil. Une seule fois." + (telephone ? "" : " Environ 120 Mo : laissez Horatius ouvert.")); eveiller(); await savant.importer(n, source.map(m => new URL(m, location.href).href)).catch(x => console.warn(n, x)); }
+    for (const [n, source] of [["littre", morceaux], ["richelet", ["richelet.db"]], ["complement", ["complement.db"]]]) if (morceaux.length && !la.includes(n)) { page.innerHTML = `<h1 class="esp">Littré</h1>` + leg("Le dictionnaire se range dans l’appareil. Une seule fois." + (telephone ? "" : (n === "littre" ? " Environ 165 Mo" : " Encore un instant") + " : laissez Horatius ouvert.")); eveiller(); await savant.importer(n, source.map(m => new URL(m, location.href).href)).catch(x => console.warn(n, x)); }
   } catch (x) { console.error(x); }
   await ouvrirSalles(); if (aRetirer.length) await retirerLivres().catch(console.error); if (telephone) await rangerDeposes().catch(console.error); await afficher(); assoupir(); telephone?.pret(); if (joints && (seule || telephone || mac)) (scelles ? rangerScelles() : rangerJoints()).catch(async x => { console.error(x); await ouvrirSalles(); await afficher(); });
 }
