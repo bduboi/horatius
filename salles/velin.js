@@ -224,7 +224,7 @@ function choisir(p) {
 }
 function montrer() {
   const phrase = /\s/.test(selection.texte);
-  ctx.feuille((phrase ? `<p class="v-phrase">${mots(bref(selection.texte, 600), "vMot")}</p>` + leg("Touchez un mot pour le consulter.") : P(selection.texte)) + (selection.texte.length > 60 ? "" : agir(phrase ? "Consulter l’expression entière" : "Consulter", "vConsulter")) + agir("Surligner", "vSurligner") + agir("Noter", "vNoter") + agir("Chercher", "vRecherche") + agir("Copier", "vCopier"));
+  ctx.feuille((phrase ? `<p class="v-phrase">${mots(bref(selection.texte, 600), "vMot")}</p>` + leg("Touchez un mot pour le consulter.") : P(selection.texte)) + (selection.texte.length > 90 ? "" : agir(phrase ? "Consulter l’expression entière" : "Consulter", "vConsulter")) + agir("Surligner", "vSurligner") + agir("Noter", "vNoter") + agir("Chercher", "vRecherche") + agir("Copier", "vCopier"));
 }
 function noter() {
   ctx.feuille(P(bref(selection.texte, 140)) + `<textarea id="v-note" aria-label="Note" rows="4">${brut(selection.note || "")}</textarea>`

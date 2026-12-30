@@ -217,7 +217,7 @@ export class Dictionnaire {
   async lacunes(q, debut = false, limite = 12) {
     if (!q || !this.presente("complement")) return [];
     return await facultatif(async () => {
-      const lire = (s, v) => this.savant.lireDans("complement", s, v), exact = c => lire("SELECT id FROM lacune WHERE cle=? UNION SELECT id FROM variante WHERE cle=?", [c, c]);
+      const lire = (s, v) => this.savant.lireDans("complement", s, v), exact = c => lire("SELECT id,0 o FROM lacune WHERE cle=? UNION ALL SELECT id,1 FROM variante WHERE cle=? AND id NOT IN (SELECT id FROM lacune WHERE cle=?) ORDER BY o,id", [c, c, c]);
       let ids = [];
       if (debut) ids = await lire("SELECT id FROM lacune WHERE cle>? AND cle<? ORDER BY cle LIMIT ?", [q, q + "\uffff", limite]);
       else {

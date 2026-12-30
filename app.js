@@ -3,10 +3,10 @@ import { e, brut, P, leg, rep, cmd, agir, vedette, prefs, garderPrefs, ecrit, mo
 import { lire, poser, cles, reprendreAncien } from "./commun/coffre.js";
 import * as savant from "./commun/savant.js";
 import * as trouver from "./commun/trouver.js";
-import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
+import { Tours, decouper } from "./salles/tours.js"; import littre from "./salles/littre.js"; import velin from "./salles/velin.js"; import ieurre from "./salles/ieurre.js"; import horatius from "./salles/horatius.js";
 import { mention, libre, morceaux, joints, couleur } from "./edition.js";
 const salles = { horatius, littre, velin, ieurre }, page = document.getElementById("page"), racine = document.documentElement, prete = {};
-const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", complement: "Wiktionnaire", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau" };
+const noms = { littre: "Littré", richelet: "Richelet", bloch: "Bloch et Wartburg", rey: "Rey", complement: "Wiktionnaire", ieurre: "Ieurre", grevisse: "Grevisse et Goosse", brunot: "Brunot et Bruneau", tours: "Index des expressions" };
 const petites = ["ieurre", "grevisse", "brunot"];     // tenues en mémoire ; les autres sont lues page à page
 const telephone = globalThis.Telephone;      // l'application Android (outils/horatius) ; absent partout ailleurs
 const mac = globalThis.Mac;      // l'application du Mac (outils/horatius-mac), de même
@@ -57,7 +57,7 @@ async function afficher() {
   // Parti d'un livre vers Littré ou Ieurre, « ‹ » reste là, même en tête d'une salle, et ramène pas à pas jusqu'au texte.
   if (!history.state) history.replaceState({ n: (Number(sessionStorage.n) || 0) + 1, livre: /^(littre|ieurre)$/.test(r.salle) && (racine.dataset.vue === "lire" || duLivre) }, ""); duLivre = !!history.state.livre; sessionStorage.n = history.state.n;
   const change = racine.dataset.salle !== r.salle; racine.dataset.salle = r.salle; racine.dataset.vue = r.vue;
-  apparence(); fermerFeuille(true); trouver.clore(); licence = ""; quitter?.(); quitter = null; ici = "";
+  apparence(); fermerFeuille(true); trouver.clore(); globalThis.CSS?.highlights?.delete("ici"); licence = ""; quitter?.(); quitter = null; ici = "";
   for (const a of document.querySelectorAll("header a")) { const oui = a.dataset.salle === r.salle; a.classList.toggle("ici", oui); oui ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"); a.href = "#" + (oui ? r.salle + "/" + s.onglets[0][0] : sessionStorage["ou-" + a.dataset.salle] ?? a.dataset.salle + "/" + salles[a.dataset.salle].onglets[0][0]); }
   const nav = document.querySelector("nav"), o = estOnglet(r);
   if (o) sessionStorage["onglet-" + r.salle] = r.vue;
@@ -68,7 +68,7 @@ async function afficher() {
   s.entrer?.(r); selectionSeule();
   if (!await rendre()) return;
   ici = o ? r.chemin : history.state.n + r.chemin;
-  scrollTo(0, places[ici] ?? 0);
+  scrollTo(0, places[ici] ?? 0); if (repere) { const p = repere; repere = null; if (p.chemin === r.chemin) marquer(p); }
   page.classList.remove("entre"); void page.offsetWidth; page.classList.add("entre");
 }
 addEventListener("scroll", () => { if (ici) places[ici] = scrollY; }, { passive: true });
@@ -88,6 +88,27 @@ for (const n of ["gesturestart", "gesturechange"]) document.addEventListener(n, 
 const selectionSeule = () => { const r = route(); telephone?.selection(r.salle === "velin" && r.vue === "lire" && !document.activeElement?.matches("input,textarea")); };
 addEventListener("focusin", selectionSeule); addEventListener("focusout", () => setTimeout(selectionSeule));
 
+// Les expressions : ce que les ouvrages en disent, et le passage surligné à l'arrivée.
+let repere = null, trouves = [];
+const tours = new Tours({ lire: async (n, q, v) => petites.includes(n) ? ieurre.lire(n, q, v) : savant.lireDans(n, q, v), deplier: savant.deplier, presente: n => petites.includes(n) ? ieurre.a(n) : bases.includes(n) });
+async function toursHtml(texte) {
+  if (!bases.includes("tours")) return null; const l = await tours.chercher(texte); trouves = l; let nom = "";
+  const dit = l.some(x => x.entier && !x.figure), h = l.map((x, i) => { const s = salles[x.chemin.split("/")[0]], t = x.tour !== nom && !(x.entier && !x.figure) ? `<p class="tour-partie">${x.figure ? e(x.tour) : "« " + e(x.tour) + " »"}</p>` : ""; nom = x.tour;
+    return t + `<a class="lig" data-tour="${i}" style="--accent:${prefs.blanc ? s.accentClair : s.accent}" href="#${brut(encodeURI(x.chemin))}"><span class="rep">${e(x.source)}<i>${e(x.titre)}</i><b>${x.grade === 2 ? "cité  " : ""}›</b></span><span class="trois">${e(x.avant)}<mark>${e(x.mot)}</mark>${e(x.apres)}</span></a>`; }).join("");
+  const seuls = dit && l.filter(x => x.entier && !x.figure).every(x => x.grade === 2);
+  return (seuls ? leg("Citée dans les ouvrages, sans y être expliquée.") : dit ? "" : leg(l.length ? "L’expression entière n’est dans aucun ouvrage ; voici ce qui en est traité." : "Aucun ouvrage ne traite cette expression.")) + h;
+}
+/** Dans la page ouverte, le passage choisi : ses mots, là où le voisinage ressemble le plus à l'extrait. */
+function marquer({ avant, mot, apres }) {
+  const M = decouper(mot).map(x => x.m); if (!M.length) return; const m = document.createTreeWalker(page, NodeFilter.SHOW_TEXT), noeuds = [], debuts = []; let t = ""; for (let n; n = m.nextNode();) { noeuds.push(n); debuts.push(t.length); t += n.data; }
+  const T = decouper(t), A = decouper(avant).map(x => x.m).reverse(), B = decouper(apres).map(x => x.m); let mieux = -1, ou = -1;
+  for (let i = 0; i + M.length <= T.length; i++) { if (!M.every((x, k) => T[i + k].m === x)) continue; let n = 0; while (n < A.length && T[i - 1 - n]?.m === A[n]) n++; let p = 0; while (p < B.length && T[i + M.length + p]?.m === B[p]) p++; if (n + p > mieux) { mieux = n + p; ou = i; } }
+  if (ou < 0) return; const point = i => { let k = debuts.length - 1; while (debuts[k] > i) k--; return [noeuds[k], i - debuts[k]]; }, r = document.createRange(), [n0, d0] = point(T[ou].a), [n1, d1] = point(T[ou + M.length - 1].b - 1);
+  for (let d = n0.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  r.setStart(n0, d0); r.setEnd(n1, d1 + 1); globalThis.CSS?.highlights?.set("ici", new Highlight(r)); const y = r.getBoundingClientRect().top; if (y < 110 || y > innerHeight * .7) scrollTo(0, scrollY + y - innerHeight * .35);
+}
+document.addEventListener("click", x => { const a = x.target.closest?.("a[data-tour]"); if (!a) return; repere = trouves[a.dataset.tour]; if (decodeURI(location.hash.slice(1)) === repere.chemin) { x.preventDefault(); fermerFeuille(true); marquer(repere); repere = null; } }, true);
+
 // La feuille du mot, la même partout : cinq lignes au plus, chacune absente si elle est vide.
 let choisi = "";
 function fermerFeuille(vite) { const f = document.getElementById("feuille"); if (!f) return; f.id = ""; f.classList.add("part"); vite ? f.remove() : setTimeout(() => f.remove(), 180); }
@@ -97,7 +118,7 @@ async function consulter(texte, { auteur = "", livre = "", retour = "" } = {}) {
   contexte = { auteur, livre, retour };
   // « dit-il », « là-bas » : si le Littré n'a pas le mot entier, le verbe seul, puis le premier mot.
   const entier = vedette(texte); if (entier.includes("-") && !/\s/.test(texte.trim()) && prete.littre) for (const m of [entier, entier.replace(/-(?:t-)?(?:je|tu|ils?|elles?|on|nous|vous|les?|la|lui|leur|moi|toi|y|en|ce|ci|là)$/i, ""), entier.split("-")[0]]) if (await littre.sens(m).catch(() => null)) { texte = m; break; }
-  const long = /\s/.test(texte.trim()), mot = long ? texte.trim().slice(0, 80) : vedette(texte).slice(0, 80); if (!mot) return;
+  const long = /\s/.test(texte.trim()), mot = long ? texte.trim().slice(0, 100) : vedette(texte).slice(0, 80); if (!mot) return;
   getSelection()?.removeAllRanges(); document.getElementById("pilule").hidden = true; choisi = mot;
   const f = feuille(`<h2${long ? ' class="tour"' : ""}>${long ? mots(mot, "mot") : e(mot)}</h2><p class="leg">&nbsp;</p><div></div>`), sur = p => Promise.resolve().then(p).catch(x => (console.warn(x), null));
   const [a, origine, ancien, regle, emplois] = await Promise.all([long || !prete.littre ? null : sur(() => littre.sens(mot)), long || !prete.littre ? null : sur(() => littre.origine(mot)), long || !prete.littre ? null : sur(() => littre.en1680(mot)), prete.ieurre ? sur(() => ieurre.regle(mot)) : null, sur(() => velin.emplois(mot, { auteur, livre }))]);
@@ -107,7 +128,8 @@ async function consulter(texte, { auteur = "", livre = "", retour = "" } = {}) {
   f.children[1].hidden = !f.children[1].textContent;
   // Chaque ligne dit de quel ouvrage elle vient (à gauche) et dans quelle salle elle mène (à droite), à la couleur de cette salle.
   const vers = l => { const s = salles[l.chemin.split("/")[0]]; return { nom: s.nom, teinte: prefs.blanc ? s.accentClair : s.accent }; };
-  f.children[2].innerHTML = L.map(l => l.propre && prete.ieurre ? { ...l, chemin: l.propre } : l).map(l => [l, vers(l)]).map(([l, s]) => `<a class="lig" style="--accent:${s.teinte}" href="#${brut(encodeURI(l.chemin))}"><span class="rep">${e(l.nom)}${l.source && l.source !== s.nom ? `<i>${e(l.source)}</i>` : ""}<b>${e(s.nom)}  ›</b></span><span class="deux">${e(l.texte)}</span></a>`).join("") || leg("Aucune entrée.");
+  f.children[2].innerHTML = L.map(l => l.propre && prete.ieurre ? { ...l, chemin: l.propre } : l).map(l => [l, vers(l)]).map(([l, s]) => `<a class="lig" style="--accent:${s.teinte}" href="#${brut(encodeURI(l.chemin))}"><span class="rep">${e(l.nom)}${l.source && l.source !== s.nom ? `<i>${e(l.source)}</i>` : ""}<b>${e(s.nom)}  ›</b></span><span class="deux">${e(l.texte)}</span></a>`).join("") || (long ? "" : leg("Aucune entrée."));
+  if (long) { const h = await sur(() => toursHtml(mot)); if (!f.isConnected) return; f.children[2].insertAdjacentHTML("beforeend", h ?? (L.length ? "" : leg("Aucune entrée."))); }
   const retenu = !long && a?.id && await sur(() => littre.estRetenu(a.id));
   const bas = (long || a ? retenu ? leg("Retenu") : cmd("Retenir", "retenir", JSON.stringify({ id: a?.id, tour: long || !a?.id ? mot : "", source: [livre, auteur].filter(Boolean).join(" · ") })) : "") + (retour ? cmd("Revenir à la phrase", retour) : ""); if (bas) f.insertAdjacentHTML("beforeend", `<div class="rang">${bas}</div>`);
 }
@@ -115,7 +137,7 @@ async function consulter(texte, { auteur = "", livre = "", retour = "" } = {}) {
 document.addEventListener("selectionchange", () => { const s = getSelection(), t = s?.toString().trim() ?? "", p = document.getElementById("pilule"), n = s?.anchorNode; const oui = t && t.length <= 80 && !t.includes("\n") && page.contains(n);
   p.hidden = !oui; if (oui) { choisi = t; p.textContent = /\s/.test(t) ? "Consulter le tour" : `Consulter « ${vedette(t)} »`; } });
 
-const ctx = { libre, get mention() { return enEdition(edition?.mention ?? mention); }, depot: () => depot(), route, rendre, liens, imprimeur, consulter, feuille, fermerFeuille, savant, aller: c => { location.hash = encodeURI(c); }, presente: n => bases.includes(n), prete: n => !!prete[n],
+const ctx = { libre, get mention() { return enEdition(edition?.mention ?? mention); }, depot: () => depot(), route, rendre, liens, imprimeur, consulter, toursHtml, feuille, fermerFeuille, savant, aller: c => { location.hash = encodeURI(c); }, presente: n => bases.includes(n), prete: n => !!prete[n],
   salle: n => salles[n], aLaSortie: f => { quitter = f; },
   copier: t => telephone ? telephone.copier(t) : mac ? mac.copier(t) : navigator.clipboard.writeText(t),
   async partager(text, fichiers) { if (telephone) return partagerAndroid(text, fichiers?.[0]); if (mac) return fichiers ? mac.enregistrer(fichiers[0].name, await en64(fichiers[0])) : mac.copier(text); try { await navigator.share(fichiers ? { files: fichiers } : { text }); } catch (x) { if (x.name === "AbortError") return; if (fichiers) { const a = document.createElement("a"); a.href = URL.createObjectURL(fichiers[0]); a.download = fichiers[0].name; a.click(); } else await navigator.clipboard?.writeText(text); } } };
@@ -136,7 +158,7 @@ async function reconnaitre(f) {
   if ((v.getUint16(16) === 1 ? 65536 : v.getUint16(16)) * v.getUint32(28) !== f.size) return "incomplet";
   if (tables("entree") && tables("inverse")) return t.includes("fts4") ? null : "littre";
   if (tables("document") && tables("question")) return "ieurre"; if (tables("paragraphe") && tables("plan")) return tables("subdivision") ? "grevisse" : "brunot";
-  if (tables("lacune")) return "complement"; if (tables("vedette") && tables("alias")) return "richelet"; if (tables("article") && tables("lien")) return "rey"; if (tables("article") && tables("renvoi")) return "bloch"; return null;
+  if (tables("lacune")) return "complement"; if (tables("passage") && tables("forme")) return "tours"; if (tables("vedette") && tables("alias")) return "richelet"; if (tables("article") && tables("lien")) return "rey"; if (tables("article") && tables("renvoi")) return "bloch"; return null;
 }
 const en64 = f => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result.split(",")[1] ?? ""); l.onerror = () => non(l.error); l.readAsDataURL(f); });
 async function partagerAndroid(texte, f) {

@@ -87,11 +87,16 @@ const vues = {
     return h + `<h2>${e(capitale(q.verdict))}.</h2>` + leg("Votre réponse · " + jeu.reponse) + cmd("Phrase suivante  ›", "question") + (d ? `<div class="esp">${corps(d, true)}</div>` + garder(d.page) + renvois(d) : "");
   },
 };
+let demande = 0;
+/** Pour plusieurs mots, d'abord ce que les ouvrages disent du tour ; les entrées des index viennent dessous. */
+async function remplir() {
+  const d = document.getElementById("tours"), n = ++demande; if (!d) return; const h = await ctx.toursHtml(requete.trim()).catch(x => (console.warn(x), null)); if (n === demande && d.isConnected && h) d.innerHTML = h + rep("Dans les index", "esp");
+}
 function suite() {
   if (requete.trim()) {
     let r = db.chercher(requete, integral);
     if (!r.length && !integral) r = db.chercher(requete, true);   // faute d'entrée, chercher de soi-même dans le texte entier
-    return (r.length ? "" : P("Rien à signaler sur ces mots.")) + r.map((x, i) => (i && r[i - 1].groupe === x.groupe ? "" : rep(x.groupe === "Remarque" ? "Remarques du Littré" : x.groupe, i ? "esp" : "")) + lig(x.titre, x.chemin, x.extrait)).join("")
+    return (/\S\s+\S/.test(requete) ? `<div id="tours" class="tour"></div>` : "") + (r.length ? "" : P("Rien à signaler sur ces mots.")) + r.map((x, i) => (i && r[i - 1].groupe === x.groupe ? "" : rep(x.groupe === "Remarque" ? "Remarques du Littré" : x.groupe, i ? "esp" : "")) + lig(x.titre, x.chemin, x.extrait)).join("")
       + cmd(integral ? "Retour aux entrées" : "Chercher dans le texte entier", "integral");
   }
   return tete("Au hasard", "D’autres  ›", "pistes") + db.pistes(hasard).map(p => lig(p.titre, p.chemin, [p.sujet, p.source.split(", §")[0]].filter(Boolean).join(" · "))).join("")
@@ -183,7 +188,7 @@ export default {
     if (!o.ieurre) { db = null; return false; }
     await moteur(); db?.fermer(); db = new Bibliotheque(o); carnet = { gardes: [], vus: [], ...(await ecrit("ieurre", carnet)) }; return true;
   },
-  vues, apres(r) { if (r.vue === "ouvrage") requestAnimationFrame(() => { const m = document.querySelector("mark.choisi"); if (m && !scrollY && m.getBoundingClientRect().bottom > innerHeight * .8) m.scrollIntoView({ block: "center" }); }); },
+  vues, apres(r) { if (r.vue === "consulter") remplir(); if (r.vue === "ouvrage") requestAnimationFrame(() => { const m = document.querySelector("mark.choisi"); if (m && !scrollY && m.getBoundingClientRect().bottom > innerHeight * .8) m.scrollIntoView({ block: "center" }); }); },
   entrer() { marge = { genre: "", rang: 0 }; },
   sources: () => !db ? [] : [...(db.jours.length ? ["Pascal Quignard, Carus, Gallimard, 1990. Citations à vérifier sur papier."] : []), "Grevisse et Goosse, Le Bon Usage, 14ᵉ éd., 2007. Fiches et avis originaux.",
     ...(db.brunot ? ["Brunot et Bruneau, Précis de grammaire historique de la langue française, Masson, 1933. Dans Dernier royaume, Pascal Quignard rappelle que Charles Bruneau était son grand-père maternel."] : [])],
@@ -198,6 +203,8 @@ export default {
     }
     return null;
   },
+  /** Les trois ouvrages tenus en mémoire, pour qui cherche une expression. */
+  a: n => !!(n === "ieurre" ? db : n === "grevisse" ? db?.grammaire : db?.brunot), lire: (n, q, v) => (n === "ieurre" ? db.base : n === "grevisse" ? db.grammaire : db.brunot).lire(q, v),
   /** Retenir un tour de plusieurs mots, depuis n'importe quelle salle. */
   retenir(tour, source) { const chemin = "consulter/" + tour; carnet.gardes = [{ chemin, titre: tour, source: source || "Tour retenu" }, ...carnet.gardes.filter(x => x.chemin !== chemin)]; return noter(); },
   invite: () => db ? "Aujourd’hui : " + db.point(graine ?? jourDe(date)).titre : "",
@@ -216,6 +223,6 @@ export default {
   saisie(champ) {
     if (champ.id !== "q") return;
     requete = champ.value; integral = false; champ.nextElementSibling.hidden = !requete; clearTimeout(attente);
-    attente = setTimeout(() => { document.getElementById("suite").innerHTML = ctx.liens(suite()); scrollTo(0, 0); }, 120);
+    attente = setTimeout(() => { document.getElementById("suite").innerHTML = ctx.liens(suite()); remplir(); scrollTo(0, 0); }, 120);
   },
 };
